@@ -98,7 +98,12 @@ class ItemController extends Controller
 
   
         $requester_name = InventoryTransaction::select('requester_name')->distinct()->where('requester_name', '!=', null)->get();
-        // dd($requester_name->toArray());
+        $purposeNotes = InventoryTransaction::select('purpose_notes')
+            ->distinct()
+            ->whereNotNull('purpose_notes')
+            ->where('purpose_notes', '!=', '')
+            ->pluck('purpose_notes')
+            ->values();
 
         return Inertia::render('Items/Index', [
             'items' => $items,
@@ -110,6 +115,7 @@ class ItemController extends Controller
             'no_po' => $no_po,
             'sapClassifications' => $sapClassifications,
             'requesterNames' => $requester_name,
+            'purposeNotes' => $purposeNotes,
             'transactionItems' => $items->load('transactionItems')->toArray(),
             'selectedSapItemIds' => $user && $user->role === 'tkno_admin'
                 ? Item::where('is_sap_selected', true)->pluck('id')->values()->all()

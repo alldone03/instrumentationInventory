@@ -9,7 +9,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
 
-export default function Index({ items, filters = {}, locations = [], workAreas = [], types = [], units = [], sapClassifications = [], requesterNames, selectedSapItemIds = [] }) {
+export default function Index({ items, filters = {}, locations = [], workAreas = [], types = [], units = [], sapClassifications = [], requesterNames, purposeNotes = [], selectedSapItemIds = [] }) {
     const { auth } = usePage().props;
     const user = auth.user;
 
@@ -141,18 +141,18 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
     };
 
     const handleSelectAllOnPage = () => {
-        if (!items.data) return;
-        const pageIds = items.data.map((item) => item.id);
-        const allSelected = pageIds.every((id) => selectedItemIds.includes(id));
+        if (!allItems || allItems.length === 0) return;
+        const loadedIds = allItems.map((item) => item.id);
+        const allSelected = loadedIds.every((id) => selectedItemIds.includes(id));
 
         if (allSelected) {
-            // Unselect all on this page
-            setSelectedItemIds((prev) => prev.filter((id) => !pageIds.includes(id)));
-            persistSapSelection({ ids: pageIds, selected: false });
+            // Unselect all loaded items
+            setSelectedItemIds((prev) => prev.filter((id) => !loadedIds.includes(id)));
+            persistSapSelection({ ids: loadedIds, selected: false });
         } else {
-            // Select all on this page
-            setSelectedItemIds((prev) => Array.from(new Set([...prev, ...pageIds])));
-            persistSapSelection({ ids: pageIds, selected: true });
+            // Select all loaded items
+            setSelectedItemIds((prev) => Array.from(new Set([...prev, ...loadedIds])));
+            persistSapSelection({ ids: loadedIds, selected: true });
         }
     };
 
@@ -394,159 +394,162 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                     </div>
                 </div>
 
-                {/* Filters & Instant Search Bar */}
-                <div className="bg-base-100 p-4 rounded-2xl border border-base-300 shadow-sm space-y-3">
-                    <form onSubmit={handleSearchSubmit}>
-                        {/* Search Input */}
-                        <div className='flex flex-col gap-3'>
+                {/* Sticky Filters, Search & Admin Multi-select Wrapper */}
+                <div className="sticky top-16 z-20 space-y-3 bg-slate-50/95 backdrop-blur-sm py-2">
+                    {/* Filters & Instant Search Bar */}
+                    <div className="bg-base-100 p-4 rounded-2xl border border-base-300 shadow-sm space-y-3">
+                        <form onSubmit={handleSearchSubmit}>
+                            {/* Search Input */}
+                            <div className='flex flex-col gap-3'>
 
-                            <div className="relative flex-1">
-                                <input
-                                    type="text"
-                                    value={search}
-                                    onChange={(e) => handleSearchChange(e.target.value)}
-                                    placeholder="Cari nama barang, deskripsi SAP, atau nomor MN (e.g. 6193311)..."
-                                    className="input input-bordered input-sm w-full pl-9 text-xs"
-                                />
-                                <svg
-                                    className="w-4 h-4 absolute left-3 top-2.5 text-base-content/40"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth="2"
-                                        d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+                                <div className="relative flex-1">
+                                    <input
+                                        type="text"
+                                        value={search}
+                                        onChange={(e) => handleSearchChange(e.target.value)}
+                                        placeholder="Cari nama barang, deskripsi SAP, atau nomor MN (e.g. 6193311)..."
+                                        className="input input-bordered input-sm w-full pl-9 text-xs"
                                     />
-                                </svg>
-                            </div>
+                                    <svg
+                                        className="w-4 h-4 absolute left-3 top-2.5 text-base-content/40"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        viewBox="0 0 24 24"
+                                    >
+                                        <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth="2"
+                                            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+                                        />
+                                    </svg>
+                                </div>
 
-                            <div className='flex flex-col gap-3 md:flex-row justify-between'>
+                                <div className='flex flex-col gap-3 md:flex-row justify-between'>
 
-                                {/* Filter Category */}
-                                <select
-                                    value={selectedCategory}
-                                    onChange={(e) => {
-                                        setSelectedCategory(e.target.value);
-                                        applyFilters({ item_category: e.target.value });
-                                    }}
-                                    className="select select-bordered select-sm text-xs w-full  "
-                                >
-                                    <option value="">Semua Kategori</option>
-                                    <option value="consumable_part">📦 Sparepart (Consumable)</option>
-                                    <option value="tool">🔧 Tools (Returnable)</option>
-                                </select>
+                                    {/* Filter Category */}
+                                    <select
+                                        value={selectedCategory}
+                                        onChange={(e) => {
+                                            setSelectedCategory(e.target.value);
+                                            applyFilters({ item_category: e.target.value });
+                                        }}
+                                        className="select select-bordered select-sm text-xs w-full  "
+                                    >
+                                        <option value="">Semua Kategori</option>
+                                        <option value="consumable_part">📦 Sparepart (Consumable)</option>
+                                        <option value="tool">🔧 Tools (Returnable)</option>
+                                    </select>
 
-                                {/* Filter Type */}
-                                <select
-                                    value={selectedType}
-                                    onChange={(e) => {
-                                        setSelectedType(e.target.value);
-                                        applyFilters({ type: e.target.value });
-                                    }}
-                                    className="select select-bordered select-sm text-xs w-full  "
-                                >
-                                    <option value="">Semua Tipe Teknik</option>
-                                    {types.map((t) => (
-                                        <option key={t} value={t}>
-                                            {t}
-                                        </option>
-                                    ))}
-                                </select>
+                                    {/* Filter Type */}
+                                    <select
+                                        value={selectedType}
+                                        onChange={(e) => {
+                                            setSelectedType(e.target.value);
+                                            applyFilters({ type: e.target.value });
+                                        }}
+                                        className="select select-bordered select-sm text-xs w-full  "
+                                    >
+                                        <option value="">Semua Tipe Teknik</option>
+                                        {types.map((t) => (
+                                            <option key={t} value={t}>
+                                                {t}
+                                            </option>
+                                        ))}
+                                    </select>
 
-                                {/* Filter Area */}
-                                <select
-                                    value={selectedArea}
-                                    onChange={(e) => {
-                                        setSelectedArea(e.target.value);
-                                        applyFilters({ owner_work_area_id: e.target.value });
-                                    }}
-                                    className="select select-bordered select-sm text-xs w-full  "
-                                >
-                                    <option value="">Semua Area Pemilik</option>
-                                    {workAreas.map((area) => (
-                                        <option key={area.id} value={area.id}>
-                                            {area.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                    {/* Filter Area */}
+                                    <select
+                                        value={selectedArea}
+                                        onChange={(e) => {
+                                            setSelectedArea(e.target.value);
+                                            applyFilters({ owner_work_area_id: e.target.value });
+                                        }}
+                                        className="select select-bordered select-sm text-xs w-full  "
+                                    >
+                                        <option value="">Semua Area Pemilik</option>
+                                        {workAreas.map((area) => (
+                                            <option key={area.id} value={area.id}>
+                                                {area.name}
+                                            </option>
+                                        ))}
+                                    </select>
 
-                                {/* Filter Location */}
-                                <select
-                                    value={selectedLocation}
-                                    onChange={(e) => {
-                                        setSelectedLocation(e.target.value);
-                                        applyFilters({ location_id: e.target.value });
-                                    }}
-                                    className="select select-bordered select-sm text-xs w-full  "
-                                >
-                                    <option value="">Semua Lokasi Rak</option>
-                                    {locations.map((loc) => (
-                                        <option key={loc.id} value={loc.id}>
-                                            {loc.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                    {/* Filter Location */}
+                                    <select
+                                        value={selectedLocation}
+                                        onChange={(e) => {
+                                            setSelectedLocation(e.target.value);
+                                            applyFilters({ location_id: e.target.value });
+                                        }}
+                                        className="select select-bordered select-sm text-xs w-full  "
+                                    >
+                                        <option value="">Semua Lokasi Rak</option>
+                                        {locations.map((loc) => (
+                                            <option key={loc.id} value={loc.id}>
+                                                {loc.name}
+                                            </option>
+                                        ))}
+                                    </select>
 
-                                <div className="flex gap-2">
-                                    <button type="submit" className="btn btn-sm btn-primary text-white text-xs px-4">
-                                        Cari
-                                    </button>
-                                    {(search || selectedType || selectedLocation || selectedArea || selectedCategory) && (
-                                        <button
-                                            type="button"
-                                            onClick={handleResetFilters}
-                                            className="btn btn-sm btn-ghost text-xs"
-                                        >
-                                            Reset
+                                    <div className="flex gap-2">
+                                        <button type="submit" className="btn btn-sm btn-primary text-white text-xs px-4">
+                                            Cari
                                         </button>
-                                    )}
+                                        {(search || selectedType || selectedLocation || selectedArea || selectedCategory) && (
+                                            <button
+                                                type="button"
+                                                onClick={handleResetFilters}
+                                                className="btn btn-sm btn-ghost text-xs"
+                                            >
+                                                Reset
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
-                        </div>
 
-                    </form>
-                </div>
+                        </form>
+                    </div>
 
-                {/* Admin Multi-select Toolbar for SAP Export */}
-                {user?.role === 'tkno_admin' && items.data && items.data.length > 0 && (
-                    <div className="flex items-center justify-between flex-wrap gap-2 px-4 py-2.5 bg-base-100 rounded-xl border border-base-300 shadow-xs text-xs">
-                        <div className="flex items-center gap-2">
-                            <span className="font-semibold text-base-content">
-                                Seleksi Ekspor SAP:
-                            </span>
-                            <button
-                                type="button"
-                                onClick={handleSelectAllOnPage}
-                                className="btn btn-xs btn-outline btn-primary"
-                            >
-                                {items.data.every((item) => selectedItemIds.includes(item.id))
-                                    ? 'Batalkan Seleksi Halaman Ini'
-                                    : 'Pilih Semua di Halaman Ini'}
-                            </button>
-                            {selectedItemIds.length > 0 && (
+                    {/* Admin Multi-select Toolbar for SAP Export */}
+                    {user?.role === 'tkno_admin' && allItems && allItems.length > 0 && (
+                        <div className="flex items-center justify-between flex-wrap gap-2 px-4 py-2.5 bg-base-100 rounded-xl border border-base-300 shadow-sm text-xs">
+                            <div className="flex items-center gap-2">
+                                <span className="font-semibold text-base-content">
+                                    Seleksi Ekspor SAP:
+                                </span>
                                 <button
                                     type="button"
-                                    onClick={handleClearSelected}
-                                    className="btn btn-xs btn-ghost text-error"
+                                    onClick={handleSelectAllOnPage}
+                                    className="btn btn-xs btn-outline btn-primary"
                                 >
-                                    Reset Pilihan ({selectedItemIds.length})
+                                    {allItems.every((item) => selectedItemIds.includes(item.id))
+                                        ? `Batalkan Seleksi (${allItems.length} Item)`
+                                        : `Pilih Semua (${allItems.length} Item)`}
                                 </button>
-                            )}
+                                {selectedItemIds.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={handleClearSelected}
+                                        className="btn btn-xs btn-ghost text-error"
+                                    >
+                                        Reset Pilihan ({selectedItemIds.length})
+                                    </button>
+                                )}
+                            </div>
+                            <div className="text-base-content/60 text-[11px]">
+                                {selectedItemIds.length > 0 ? (
+                                    <span className="text-primary font-bold">
+                                        {selectedItemIds.length} produk siap diekspor ke SAP
+                                    </span>
+                                ) : (
+                                    'Centang kotak pada foto produk untuk memilih sebagian produk'
+                                )}
+                            </div>
                         </div>
-                        <div className="text-base-content/60 text-[11px]">
-                            {selectedItemIds.length > 0 ? (
-                                <span className="text-primary font-bold">
-                                    {selectedItemIds.length} produk siap diekspor ke SAP
-                                </span>
-                            ) : (
-                                'Centang kotak pada foto produk untuk memilih sebagian produk'
-                            )}
-                        </div>
-                    </div>
-                )}
+                    )}
+                </div>
 
                 {/* Items Grid */}
                 {allItems && allItems.length > 0 ? (
@@ -659,6 +662,7 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                 onRemoveFromCart={handleRemoveFromCart}
                 onClearCart={handleClearCart}
                 requesterNames={requesterNames}
+                purposeNotes={purposeNotes}
 
             />
         </AuthenticatedLayout>

@@ -16,7 +16,7 @@ class CheckoutRequest extends FormRequest
         return [
             'transaction_type' => ['nullable', 'in:material_take,tool_borrow'],
             'purpose_notes' => ['required', 'string', 'min:3'],
-            'checkout_photo' => ['required', 'file', 'image', 'max:5120'],
+            'checkout_photo' => ['nullable', 'file', 'image', 'max:5120'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.id' => ['required', 'exists:items,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],

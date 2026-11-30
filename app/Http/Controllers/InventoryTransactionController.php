@@ -157,9 +157,9 @@ class InventoryTransactionController extends Controller
             }
         }
 
-        // Handle Checkout Photo Upload
+        // Handle Checkout Photo Upload (optional)
         $photoFile = $request->file('checkout_photo');
-        $photoPath = $photoFile->store('transactions', 'public');
+        $photoPath = $photoFile ? $photoFile->store('transactions', 'public') : null;
 
         // Pisahkan item berdasarkan kategori: tools (pinjam) vs consumable (ambil material)
         $toolItems = $itemsInput->filter(function ($input) use ($items) {
