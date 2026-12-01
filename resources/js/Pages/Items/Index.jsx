@@ -1,6 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import ItemCard from '@/Components/Catalog/ItemCard';
-import ItemModal from '@/Components/Catalog/ItemModal';
 import LocationManagementModal from '@/Components/Catalog/LocationManagementModal';
 import PhotoGalleryModal from '@/Components/Catalog/PhotoGalleryModal';
 import StockOpnameModal from '@/Components/Catalog/StockOpnameModal';
@@ -91,9 +90,6 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
     }, [cart]);
 
     // Modals
-    const [isItemModalOpen, setIsItemModalOpen] = useState(false);
-    const [editingItem, setEditingItem] = useState(null);
-
     const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
 
     const [isGalleryOpen, setIsGalleryOpen] = useState(false);
@@ -556,10 +552,7 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                                 item={item}
                                 user={user}
                                 onAddToCart={handleAddToCart}
-                                onEdit={(item) => {
-                                    setEditingItem(item);
-                                    setIsItemModalOpen(true);
-                                }}
+                                onEdit={(item) => router.visit(route('items.edit', item.id))}
                                 onDelete={handleDeleteItem}
                                 onStockOpname={(item) => {
                                     setOpnameItem(item);
@@ -614,21 +607,6 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                 isOpen={isLocationModalOpen}
                 onClose={() => setIsLocationModalOpen(false)}
                 locations={locations}
-            />
-
-            <ItemModal
-                isOpen={isItemModalOpen}
-                item={editingItem}
-                user={user}
-                onClose={() => {
-                    setIsItemModalOpen(false);
-                    setEditingItem(null);
-                }}
-                locations={locations}
-                workAreas={workAreas}
-                types={types}
-                units={units}
-                sapClassifications={sapClassifications}
             />
 
             <StockOpnameModal

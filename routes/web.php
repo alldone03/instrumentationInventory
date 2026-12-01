@@ -20,6 +20,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Master Items & Catalog
     Route::get('/items', [ItemController::class, 'index'])->name('items.index');
     Route::get('/items/create', [ItemController::class, 'create'])->name('items.create');
+    Route::get('/items/{item}/edit', [ItemController::class, 'edit'])->name('items.edit');
     Route::post('/items', [ItemController::class, 'store'])->name('items.store');
     Route::post('/items/{item}', [ItemController::class, 'update'])->name('items.update');
     Route::delete('/items/{item}', [ItemController::class, 'destroy'])->name('items.destroy');
@@ -43,6 +44,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/transactions/{transaction}/approve', [InventoryTransactionController::class, 'approve'])->name('transactions.approve');
     Route::post('/transactions/{transaction}/reject', [InventoryTransactionController::class, 'reject'])->name('transactions.reject');
     Route::post('/transactions/{transaction}/return', [InventoryTransactionController::class, 'returnTool'])->name('transactions.return');
+    Route::get('/transactions/{transaction}/return', [InventoryTransactionController::class, 'editReturn'])->name('transactions.return.edit');
     Route::post('/transactions/{transaction}/return_data', [InventoryTransactionController::class, 'returnToolData'])->name('transactions.return_data');
     Route::delete('/transactions/{transaction}', [InventoryTransactionController::class, 'destroy'])->name('transactions.destroy');
 

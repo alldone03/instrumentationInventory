@@ -1,6 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import RejectModal from '@/Components/Transactions/RejectModal';
-import ReturnModal from '@/Components/Transactions/ReturnModal';
 import { Head, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
@@ -24,9 +23,6 @@ export default function Index({
     const [sortDir, setSortDir] = useState(filters.sort_dir || 'desc');
     const [statusFilter, setStatusFilter] = useState(filters.status || '');
     const searchTimeoutRef = useRef(null);
-
-    const [selectedReturnTrx, setSelectedReturnTrx] = useState(null);
-    const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
 
     const [selectedRejectTrx, setSelectedRejectTrx] = useState(null);
     const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
@@ -156,8 +152,7 @@ export default function Index({
     };
 
     const handleOpenReturn = (trx) => {
-        setSelectedReturnTrx(trx);
-        setIsReturnModalOpen(true);
+        router.visit(route('transactions.return.edit', trx.id));
     };
 
     const getStatusBadge = (status) => {
@@ -803,17 +798,6 @@ export default function Index({
             </div>
 
             {/* Modals */}
-            <ReturnModal
-                isOpen={isReturnModalOpen}
-                transaction={selectedReturnTrx}
-                availableItems={availableItems}
-                requesterNames={requesterNames}
-                onClose={() => {
-                    setIsReturnModalOpen(false);
-                    setSelectedReturnTrx(null);
-                }}
-            />
-
             <RejectModal
                 isOpen={isRejectModalOpen}
                 transaction={selectedRejectTrx}

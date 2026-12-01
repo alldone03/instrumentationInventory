@@ -87,6 +87,26 @@ class ItemController extends Controller
         return Inertia::render('Items/Create', $this->getFormOptions($request->user()));
     }
 
+    public function edit(Request $request, Item $item): Response
+    {
+        if (!$request->user() || !$request->user()->canManageItems()) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $item->load([
+            'location',
+            'ownerWorkArea',
+            'images',
+            'stockOpnameLogs.user',
+            'transactionItems.inventoryTransaction',
+        ]);
+
+        return Inertia::render('Items/Edit', array_merge(
+            ['item' => $item],
+            $this->getFormOptions($request->user())
+        ));
+    }
+
     private function getFormOptions($user): array
     {
         $locations = Location::withCount('items')->orderBy('name')->get();
@@ -290,7 +310,7 @@ class ItemController extends Controller
             }
         });
 
-        return redirect()->back()->with('success', 'Data barang berhasil diperbarui.');
+        return redirect()->route('items.index')->with('success', 'Data barang berhasil diperbarui.');
     }
 
     public function destroy(Request $request, Item $item): RedirectResponse

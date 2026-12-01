@@ -494,6 +494,46 @@ class InventoryTransactionController extends Controller
         return redirect()->back()->with('success', "Alat untuk transaksi {$transaction->transaction_code} berhasil dikembalikan dan stok telah dikembalikan ke sistem.");
     }
 
+    public function editReturn(Request $request, InventoryTransaction $transaction): Response
+    {
+        $user = $request->user();
+        $transaction->load([
+            'user',
+            'requesterWorkArea',
+            'items.item.ownerWorkArea',
+            'items.item.location',
+            'approver',
+        ]);
+
+        $availableItemsQuery = Item::query()->orderBy('item_name');
+        if (!$user || !$user->isTknoAdmin()) {
+            $availableItemsQuery->whereDoesntHave('ownerWorkArea', function ($q) {
+                $q->whereRaw('LOWER(TRIM(name)) = ?', ['shop']);
+            });
+        }
+        $availableItems = $availableItemsQuery->get([
+            'id',
+            'item_name',
+            'mn_code',
+            'unit',
+            'system_stock',
+            'item_category',
+        ]);
+
+        $requesterNames = InventoryTransaction::select('requester_name')
+            ->whereNotNull('requester_name')
+            ->where('requester_name', '!=', '')
+            ->distinct()
+            ->orderBy('requester_name')
+            ->get();
+
+        return Inertia::render('Transactions/Return', [
+            'transaction' => $transaction,
+            'availableItems' => $availableItems,
+            'requesterNames' => $requesterNames,
+        ]);
+    }
+
     public function returnToolData(Request $request, InventoryTransaction $transaction): RedirectResponse
     {
         $validated = $request->validate([
@@ -617,7 +657,7 @@ class InventoryTransactionController extends Controller
         });
 
         return redirect()
-            ->back()
+            ->route('transactions.index')
             ->with('success', "Alat untuk transaksi {$transaction->transaction_code} berhasil diperbarui dan stok telah disesuaikan.");
     }
 
