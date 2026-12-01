@@ -4,7 +4,7 @@ import ItemModal from '@/Components/Catalog/ItemModal';
 import LocationManagementModal from '@/Components/Catalog/LocationManagementModal';
 import PhotoGalleryModal from '@/Components/Catalog/PhotoGalleryModal';
 import StockOpnameModal from '@/Components/Catalog/StockOpnameModal';
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
 
@@ -364,18 +364,15 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
 
                         {/* Add Item Button for TKO and Admin */}
                         {(user?.role === 'tkno_admin' || user?.role === 'tko') && (
-                            <button
-                                onClick={() => {
-                                    setEditingItem(null);
-                                    setIsItemModalOpen(true);
-                                }}
+                            <Link
+                                href={route('items.create')}
                                 className="btn btn-primary btn-sm text-white font-semibold gap-1.5 shadow-sm"
                             >
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
                                 </svg>
                                 <span>Tambah Barang Baru</span>
-                            </button>
+                            </Link>
                         )}
 
                         {/* Cart Page Button */}

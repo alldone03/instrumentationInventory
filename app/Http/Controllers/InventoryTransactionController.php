@@ -504,7 +504,7 @@ class InventoryTransactionController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.transaction_item_id' => ['nullable', 'integer'],
             'items.*.item_id' => ['required', 'integer', 'exists:items,id'],
-            'items.*.borrowed_qty' => ['required', 'integer', 'min:1'],
+            'items.*.borrowed_qty' => ['required', 'integer', 'min:0'],
             'items.*.return_qty' => ['required', 'integer', 'min:0'],
         ], [
             'items.required' => 'Data item pengembalian wajib diisi.',

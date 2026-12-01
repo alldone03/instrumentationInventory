@@ -288,11 +288,14 @@ export default function ReturnModal({
         setClientError('');
         setData(
             'items',
-            data.items.map((item) => ({
-                ...item,
-                borrowed_qty: 0,
-                return_qty: Number(item.original_qty ?? item.borrowed_qty ?? 0),
-            }))
+            data.items.map((item) => {
+                const totalQty = Number(item.original_qty ?? item.borrowed_qty ?? 0);
+                return {
+                    ...item,
+                    borrowed_qty: totalQty,
+                    return_qty: totalQty,
+                };
+            })
         );
     };
 
@@ -822,6 +825,12 @@ export default function ReturnModal({
                             )}
                         </div>
                     </div>
+
+                    {Object.keys(errors).length > 0 && (
+                        <div className="alert alert-error text-xs py-2 text-white rounded-lg">
+                            <span>Gagal menyimpan: {Object.values(errors)[0]}</span>
+                        </div>
+                    )}
 
                     {/* Actions */}
                     <div className="modal-action pt-2">

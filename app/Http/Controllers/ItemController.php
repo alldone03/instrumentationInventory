@@ -50,6 +50,45 @@ class ItemController extends Controller
         }
         $no_po = $request->input('no_po');
 
+        $options = $this->getFormOptions($user);
+
+        $requester_name = InventoryTransaction::select('requester_name')->distinct()->where('requester_name', '!=', null)->get();
+        $purposeNotes = InventoryTransaction::select('purpose_notes')
+            ->distinct()
+            ->whereNotNull('purpose_notes')
+            ->where('purpose_notes', '!=', '')
+            ->pluck('purpose_notes')
+            ->values();
+
+        return Inertia::render('Items/Index', [
+            'items' => $items,
+            'filters' => $filters,
+            'locations' => $options['locations'],
+            'workAreas' => $options['workAreas'],
+            'types' => $options['types'],
+            'units' => $options['units'],
+            'no_po' => $no_po,
+            'sapClassifications' => $options['sapClassifications'],
+            'requesterNames' => $requester_name,
+            'purposeNotes' => $purposeNotes,
+            'transactionItems' => $items->load('transactionItems')->toArray(),
+            'selectedSapItemIds' => $user && $user->role === 'tkno_admin'
+                ? Item::where('is_sap_selected', true)->pluck('id')->values()->all()
+                : [],
+        ]);
+    }
+
+    public function create(Request $request): Response
+    {
+        if (!$request->user() || !$request->user()->canManageItems()) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        return Inertia::render('Items/Create', $this->getFormOptions($request->user()));
+    }
+
+    private function getFormOptions($user): array
+    {
         $locations = Location::withCount('items')->orderBy('name')->get();
 
         $workAreasQuery = WorkArea::orderBy('name');
@@ -95,32 +134,7 @@ class ItemController extends Controller
             'Unit (UNT)',
         ];
 
-
-  
-        $requester_name = InventoryTransaction::select('requester_name')->distinct()->where('requester_name', '!=', null)->get();
-        $purposeNotes = InventoryTransaction::select('purpose_notes')
-            ->distinct()
-            ->whereNotNull('purpose_notes')
-            ->where('purpose_notes', '!=', '')
-            ->pluck('purpose_notes')
-            ->values();
-
-        return Inertia::render('Items/Index', [
-            'items' => $items,
-            'filters' => $filters,
-            'locations' => $locations,
-            'workAreas' => $workAreas,
-            'types' => $types,
-            'units' => $units,
-            'no_po' => $no_po,
-            'sapClassifications' => $sapClassifications,
-            'requesterNames' => $requester_name,
-            'purposeNotes' => $purposeNotes,
-            'transactionItems' => $items->load('transactionItems')->toArray(),
-            'selectedSapItemIds' => $user && $user->role === 'tkno_admin'
-                ? Item::where('is_sap_selected', true)->pluck('id')->values()->all()
-                : [],
-        ]);
+        return compact('locations', 'workAreas', 'types', 'units', 'sapClassifications');
     }
 
     public function store(StoreItemRequest $request): RedirectResponse
@@ -155,7 +169,7 @@ class ItemController extends Controller
             }
         });
 
-        return redirect()->back()->with('success', 'Barang / Sparepart berhasil ditambahkan.');
+        return redirect()->route('items.index')->with('success', 'Barang / Sparepart berhasil ditambahkan.');
     }
 
     public function update(UpdateItemRequest $request, Item $item): RedirectResponse
