@@ -1,0 +1,6 @@
+Tetap Dipinjam diubah menjadi tetap dibawa
+default edit bukan Akan Dikembalikan 
+
+
+sekarang ada penambahan terkait dengan log barang masuk tambahkan pada edit
+apabila baru ada PO dan tanggal kedatangan 

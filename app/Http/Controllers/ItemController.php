@@ -175,7 +175,34 @@ class ItemController extends Controller
             }
         }
 
-        DB::transaction(function () use ($item, $validated, $newImages) {
+        DB::transaction(function () use ($request, $item, $validated, $newImages) {
+            $oldPoList = is_array($item->po_numbers) ? $item->po_numbers : [];
+            $oldPoKeys = collect($oldPoList)
+                ->map(fn ($po) => trim($po['number'] ?? '') . '|' . trim($po['date'] ?? ''))
+                ->filter(fn ($key) => $key !== '|')
+                ->all();
+
+            $newPoList = is_array($validated['po_numbers'] ?? null) ? $validated['po_numbers'] : [];
+            $hasNewPoWithDate = collect($newPoList)->contains(function ($po) use ($oldPoKeys) {
+                $num = trim($po['number'] ?? '');
+                $date = trim($po['date'] ?? '');
+                if ($num === '' || $date === '') {
+                    return false;
+                }
+                return !in_array($num . '|' . $date, $oldPoKeys, true);
+            });
+
+            if ($hasNewPoWithDate) {
+                StockOpnameLog::create([
+                    'item_id' => $item->id,
+                    'user_id' => $request->user()?->id,
+                    'previous_system_stock' => (int) $item->system_stock,
+                    'previous_actual_stock' => (int) $item->actual_stock,
+                    'new_actual_stock' => (int) ($validated['actual_stock'] ?? $item->actual_stock),
+                    'opname_at' => now(),
+                ]);
+            }
+
             $item->update($validated);
 
             if (!empty($newImages)) {

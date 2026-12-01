@@ -55,7 +55,7 @@ export default function ReturnModal({
                 original_qty: activeBorrowed,
                 system_stock: currentStock,
                 borrowed_qty: activeBorrowed,
-                return_qty: activeBorrowed,
+                return_qty: 0,
                 is_added: false,
             };
         });
@@ -760,7 +760,7 @@ export default function ReturnModal({
                         )}
                     </div>
 
-                    {/* Ringkasan 2 Kolom: Akan Dikembalikan vs Tetap Dipinjam */}
+                    {/* Ringkasan 2 Kolom: Akan Dikembalikan vs Tetap Dibawa */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                         <div className="p-3 rounded-lg border border-success/40 bg-success/5">
                             <div className="flex items-center justify-between font-bold text-success mb-2">
@@ -794,14 +794,14 @@ export default function ReturnModal({
 
                         <div className="p-3 rounded-lg border border-warning/40 bg-warning/5">
                             <div className="flex items-center justify-between font-bold text-warning-content mb-2">
-                                <span className="text-warning">Tetap Dipinjam</span>
+                                <span className="text-warning">Tetap Dibawa</span>
                                 <span className="badge badge-warning badge-sm font-mono">
                                     {totalRemainingQty}
                                 </span>
                             </div>
                             {remainingList.length === 0 ? (
                                 <p className="text-[11px] text-base-content/50 italic">
-                                    Tidak ada sisa item yang tetap dipinjam (lunas dikembalikan).
+                                    Tidak ada sisa item yang tetap dibawa (lunas dikembalikan).
                                 </p>
                             ) : (
                                 <ul className="space-y-1">
