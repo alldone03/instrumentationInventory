@@ -4,7 +4,6 @@ import ItemModal from '@/Components/Catalog/ItemModal';
 import LocationManagementModal from '@/Components/Catalog/LocationManagementModal';
 import PhotoGalleryModal from '@/Components/Catalog/PhotoGalleryModal';
 import StockOpnameModal from '@/Components/Catalog/StockOpnameModal';
-import CheckoutDrawer from '@/Components/Cart/CheckoutDrawer';
 import { Head, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
@@ -103,7 +102,6 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
     const [isOpnameOpen, setIsOpnameOpen] = useState(false);
     const [opnameItem, setOpnameItem] = useState(null);
 
-    const [isCheckoutDrawerOpen, setIsCheckoutDrawerOpen] = useState(false);
     const [toastMessage, setToastMessage] = useState(null);
 
     // Selected products for SAP Export (TKNO Admin only)
@@ -273,9 +271,10 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
     };
 
     const totalCartCount = cart.reduce((acc, curr) => acc + curr.quantity, 0);
+    const goToCheckout = () => router.visit(route('checkout.index'));
 
     return (
-        <AuthenticatedLayout cartCount={totalCartCount} onOpenCart={() => setIsCheckoutDrawerOpen(true)}>
+        <AuthenticatedLayout cartCount={totalCartCount} onOpenCart={goToCheckout}>
             <Head title="Katalog Barang & Tools" />
 
             {/* Toast Notification Top Right */}
@@ -291,7 +290,7 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                             </p>
                         </div>
                         <button
-                            onClick={() => setIsCheckoutDrawerOpen(true)}
+                            onClick={goToCheckout}
                             className="btn btn-xs bg-blue-600 hover:bg-blue-500 text-white border-0 font-semibold shrink-0"
                         >
                             Lihat
@@ -379,9 +378,9 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                             </button>
                         )}
 
-                        {/* Floating Cart Open Button */}
+                        {/* Cart Page Button */}
                         <button
-                            onClick={() => setIsCheckoutDrawerOpen(true)}
+                            onClick={goToCheckout}
                             className="btn btn-neutral btn-sm font-semibold gap-2 shadow-sm relative"
                         >
                             <span>🛒 Keranjang</span>
@@ -651,19 +650,6 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                     setIsGalleryOpen(false);
                     setGalleryItem(null);
                 }}
-            />
-
-            <CheckoutDrawer
-                isOpen={isCheckoutDrawerOpen}
-                onClose={() => setIsCheckoutDrawerOpen(false)}
-                cartItems={cart}
-                user={user}
-                onUpdateQuantity={handleUpdateQuantity}
-                onRemoveFromCart={handleRemoveFromCart}
-                onClearCart={handleClearCart}
-                requesterNames={requesterNames}
-                purposeNotes={purposeNotes}
-
             />
         </AuthenticatedLayout>
     );

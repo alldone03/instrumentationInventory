@@ -11,6 +11,7 @@ export default function Index({
     borrowedCount = 0,
     availableItems = [],
     requesterNames = [],
+    stockLogs = [],
     filters = {},
 }) {
     const { auth } = usePage().props;
@@ -319,6 +320,14 @@ export default function Index({
                                 {borrowedCount} Dipinjam
                             </span>
                         )}
+                    </button>
+
+                    <button
+                        onClick={() => setActiveTab('stock_logs')}
+                        className={`tab flex-1 font-bold text-xs py-3 transition ${activeTab === 'stock_logs' ? 'tab-active !bg-emerald-600 !text-white shadow-sm' : ''
+                            }`}
+                    >
+                        📦 Log Keluar Masuk Barang ({stockLogs.length})
                     </button>
                 </div>
 
@@ -672,6 +681,121 @@ export default function Index({
                             <div className="p-12 text-center text-base-content/50">
                                 <span className="text-4xl block mb-2">📜</span>
                                 <h4 className="font-bold text-sm">Belum ada riwayat transaksi</h4>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* TAB 3: LOG KELUAR MASUK BARANG */}
+                {activeTab === 'stock_logs' && (
+                    <div className="bg-base-100 rounded-2xl border border-base-300 shadow-sm overflow-hidden">
+                        <div className="p-4 border-b border-base-200 bg-base-200/40 flex items-center justify-between">
+                            <span className="text-xs font-bold text-base-content">
+                                Log Keluar Masuk Barang (Terakhir)
+                            </span>
+                            <span className="text-xs text-base-content/60">
+                                {stockLogs.length} Riwayat
+                            </span>
+                        </div>
+
+                        {stockLogs.length > 0 ? (
+                            <div className="overflow-x-auto">
+                                <table className="table table-sm text-xs">
+                                    <thead>
+                                        <tr className="bg-base-200/50 text-base-content/70">
+                                            <th>Tipe</th>
+                                            <th>Waktu</th>
+                                            <th>Nama Barang</th>
+                                            <th>Qty</th>
+                                            <th>Oleh / Pemohon</th>
+                                            <th>Keterangan / PO</th>
+                                            <th>Bukti Foto</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-base-200">
+                                        {stockLogs.map((log) => (
+                                            <tr key={log.id} className="hover:bg-base-200/30">
+                                                <td>
+                                                    <span
+                                                        className={`badge badge-xs font-semibold ${
+                                                            log.direction === 'masuk'
+                                                                ? 'badge-success text-white'
+                                                                : log.direction === 'keluar'
+                                                                    ? 'badge-warning'
+                                                                    : 'badge-ghost'
+                                                        }`}
+                                                    >
+                                                        {log.direction === 'masuk'
+                                                            ? 'Masuk'
+                                                            : log.direction === 'keluar'
+                                                                ? 'Keluar'
+                                                                : 'Opname'}
+                                                    </span>
+                                                </td>
+                                                <td className="font-mono text-[11px] text-base-content/70 whitespace-nowrap">
+                                                    {log.sort_time
+                                                        ? new Date(log.sort_time).toLocaleString('id-ID', {
+                                                              dateStyle: 'medium',
+                                                              timeStyle: 'short',
+                                                          })
+                                                        : '-'}
+                                                </td>
+                                                <td>
+                                                    <div className="font-semibold text-base-content">
+                                                        {log.item_name}
+                                                    </div>
+                                                    {log.mn_code && (
+                                                        <div className="text-[10px] font-mono text-base-content/50">
+                                                            MN: {log.mn_code}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                <td className="font-mono font-bold whitespace-nowrap">
+                                                    <span
+                                                        className={
+                                                            log.direction === 'masuk'
+                                                                ? 'text-success'
+                                                                : log.direction === 'keluar'
+                                                                    ? 'text-warning'
+                                                                    : 'text-primary'
+                                                        }
+                                                    >
+                                                        {log.qty_text} {log.unit}
+                                                    </span>
+                                                </td>
+                                                <td className="text-base-content/80">
+                                                    {log.actor || '-'}
+                                                </td>
+                                                <td className="text-[11px] text-base-content/60 max-w-xs truncate">
+                                                    {log.notes || '-'}
+                                                </td>
+                                                <td>
+                                                    {log.photo_url ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setPreviewPhoto({
+                                                                    url: log.photo_url,
+                                                                    title: `${log.item_name} (${log.direction})`,
+                                                                })
+                                                            }
+                                                            className="btn btn-xs btn-outline btn-primary"
+                                                        >
+                                                            📷 Lihat Foto
+                                                        </button>
+                                                    ) : (
+                                                        <span className="text-[11px] text-base-content/40">-</span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ) : (
+                            <div className="p-12 text-center text-base-content/50">
+                                <span className="text-4xl block mb-2">📦</span>
+                                <h4 className="font-bold text-sm">Belum ada log keluar masuk barang</h4>
                             </div>
                         )}
                     </div>

@@ -162,7 +162,18 @@ class ItemController extends Controller
     {
         $validated = $request->validated();
         $newImages = $request->file('images', []);
-        unset($validated['images']);
+        $incomingPhoto = $request->file('incoming_photo');
+        $incomingQty = (int) ($validated['incoming_qty'] ?? 0);
+        $incomingPoNumber = trim($validated['incoming_po_number'] ?? '');
+        $incomingArrivalDate = trim($validated['incoming_arrival_date'] ?? '');
+
+        unset(
+            $validated['images'],
+            $validated['incoming_qty'],
+            $validated['incoming_po_number'],
+            $validated['incoming_arrival_date'],
+            $validated['incoming_photo']
+        );
 
         // Filter valid po_numbers
         if (isset($validated['po_numbers']) && is_array($validated['po_numbers'])) {
@@ -175,7 +186,29 @@ class ItemController extends Controller
             }
         }
 
-        DB::transaction(function () use ($request, $item, $validated, $newImages) {
+        // Jika ada input PO atau tanggal kedatangan pada form barang masuk, tambahkan ke po_numbers jika belum ada
+        $hasIncomingFormInput = $incomingQty > 0 || $incomingPoNumber !== '' || $incomingArrivalDate !== '' || $incomingPhoto !== null;
+        if ($incomingPoNumber !== '' || $incomingArrivalDate !== '') {
+            $existingPoList = is_array($validated['po_numbers'] ?? null)
+                ? $validated['po_numbers']
+                : (is_array($item->po_numbers) ? $item->po_numbers : []);
+            $newEntryKey = $incomingPoNumber . '|' . $incomingArrivalDate;
+            $alreadyExists = collect($existingPoList)->contains(function ($po) use ($newEntryKey) {
+                return (trim($po['number'] ?? '') . '|' . trim($po['date'] ?? '')) === $newEntryKey;
+            });
+            if (!$alreadyExists) {
+                $existingPoList[] = [
+                    'number' => $incomingPoNumber,
+                    'date' => $incomingArrivalDate,
+                ];
+            }
+            $validated['po_numbers'] = $existingPoList;
+            if (empty($validated['no_po']) && $incomingPoNumber !== '') {
+                $validated['no_po'] = $incomingPoNumber;
+            }
+        }
+
+        DB::transaction(function () use ($request, $item, $validated, $newImages, $hasIncomingFormInput, $incomingQty, $incomingPoNumber, $incomingArrivalDate, $incomingPhoto) {
             $oldPoList = is_array($item->po_numbers) ? $item->po_numbers : [];
             $oldPoKeys = collect($oldPoList)
                 ->map(fn ($po) => trim($po['number'] ?? '') . '|' . trim($po['date'] ?? ''))
@@ -183,7 +216,7 @@ class ItemController extends Controller
                 ->all();
 
             $newPoList = is_array($validated['po_numbers'] ?? null) ? $validated['po_numbers'] : [];
-            $hasNewPoWithDate = collect($newPoList)->contains(function ($po) use ($oldPoKeys) {
+            $newlyAddedPo = collect($newPoList)->first(function ($po) use ($oldPoKeys) {
                 $num = trim($po['number'] ?? '');
                 $date = trim($po['date'] ?? '');
                 if ($num === '' || $date === '') {
@@ -192,13 +225,38 @@ class ItemController extends Controller
                 return !in_array($num . '|' . $date, $oldPoKeys, true);
             });
 
-            if ($hasNewPoWithDate) {
+            $prevSystemStock = (int) $item->system_stock;
+            $prevActualStock = (int) $item->actual_stock;
+
+            if ($incomingQty > 0) {
+                $validated['system_stock'] = (int) ($validated['system_stock'] ?? $prevSystemStock) + $incomingQty;
+            }
+
+            if ($hasIncomingFormInput) {
+                $photoPath = $incomingPhoto ? $incomingPhoto->store('incoming-items', 'public') : null;
                 StockOpnameLog::create([
                     'item_id' => $item->id,
                     'user_id' => $request->user()?->id,
-                    'previous_system_stock' => (int) $item->system_stock,
-                    'previous_actual_stock' => (int) $item->actual_stock,
-                    'new_actual_stock' => (int) ($validated['actual_stock'] ?? $item->actual_stock),
+                    'type' => 'incoming',
+                    'previous_system_stock' => $prevSystemStock,
+                    'previous_actual_stock' => $prevActualStock,
+                    'new_actual_stock' => (int) ($validated['actual_stock'] ?? $prevActualStock),
+                    'incoming_qty' => $incomingQty > 0 ? $incomingQty : null,
+                    'po_number' => $incomingPoNumber !== '' ? $incomingPoNumber : ($newlyAddedPo['number'] ?? null),
+                    'arrival_date' => $incomingArrivalDate !== '' ? $incomingArrivalDate : ($newlyAddedPo['date'] ?? null),
+                    'photo_path' => $photoPath,
+                    'opname_at' => now(),
+                ]);
+            } elseif ($newlyAddedPo) {
+                StockOpnameLog::create([
+                    'item_id' => $item->id,
+                    'user_id' => $request->user()?->id,
+                    'type' => 'incoming',
+                    'previous_system_stock' => $prevSystemStock,
+                    'previous_actual_stock' => $prevActualStock,
+                    'new_actual_stock' => (int) ($validated['actual_stock'] ?? $prevActualStock),
+                    'po_number' => trim($newlyAddedPo['number'] ?? '') ?: null,
+                    'arrival_date' => trim($newlyAddedPo['date'] ?? '') ?: null,
                     'opname_at' => now(),
                 ]);
             }

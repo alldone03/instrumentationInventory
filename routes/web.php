@@ -36,6 +36,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('/locations/{location}', [LocationController::class, 'destroy'])->name('locations.destroy');
 
     // Inventory Transactions, Checkout, Approvals & Logs
+    Route::get('/checkout', [InventoryTransactionController::class, 'checkout'])->name('checkout.index');
     Route::get('/transactions', [InventoryTransactionController::class, 'index'])->name('transactions.index');
     Route::post('/transactions', [InventoryTransactionController::class, 'store'])->name('transactions.store');
     Route::post('/transactions/{transaction}/approve', [InventoryTransactionController::class, 'approve'])->name('transactions.approve');

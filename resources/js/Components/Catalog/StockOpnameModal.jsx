@@ -2,10 +2,8 @@ import { useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
 
 export default function StockOpnameModal({ item, isOpen, onClose }) {
-    if (!isOpen || !item) return null;
-
     const { data, setData, post, processing, errors, reset } = useForm({
-        actual_stock: item.actual_stock ?? item.system_stock ?? 0,
+        actual_stock: item?.actual_stock ?? item?.system_stock ?? 0,
         last_stock_opname_at: new Date().toISOString().slice(0, 16),
     });
 
@@ -17,6 +15,8 @@ export default function StockOpnameModal({ item, isOpen, onClose }) {
             });
         }
     }, [item]);
+
+    if (!isOpen || !item) return null;
 
     const handleSubmit = (e) => {
         e.preventDefault();

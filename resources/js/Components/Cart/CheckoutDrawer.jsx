@@ -13,8 +13,6 @@ export default function CheckoutDrawer({
     requesterNames,
     purposeNotes = [],
 }) {
-    if (!isOpen) return null;
-
     const fileInputRef = useRef(null);
     const [photoPreview, setPhotoPreview] = useState(null);
 
@@ -192,6 +190,8 @@ export default function CheckoutDrawer({
             </div>
         );
     };
+
+    if (!isOpen) return null;
 
     return (
         <div className="fixed inset-0 z-50 overflow-hidden">

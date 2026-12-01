@@ -110,23 +110,24 @@ export default function AuthenticatedLayout({ header, children, cartCount = 0, o
                             <span>Export SAP (CSV)</span>
                         </a>
 
-                        {onOpenCart && (
-                            <button
-                                type="button"
-                                onClick={onOpenCart}
-                                className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition text-left"
-                            >
-                                <div className="flex items-center gap-3">
-                                    <span className="text-base">🛒</span>
-                                    <span>Keranjang Saya</span>
-                                </div>
-                                {cartCount > 0 && (
-                                    <span className="badge badge-primary badge-sm font-bold text-white">
-                                        {cartCount}
-                                    </span>
-                                )}
-                            </button>
-                        )}
+                        <Link
+                            href={route('checkout.index')}
+                            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-xs transition ${
+                                isCurrent('checkout.index')
+                                    ? 'bg-blue-600 text-white shadow-sm font-semibold'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            }`}
+                        >
+                            <div className="flex items-center gap-3">
+                                <span className="text-base">🛒</span>
+                                <span>Keranjang Saya</span>
+                            </div>
+                            {cartCount > 0 && (
+                                <span className="badge badge-primary badge-sm font-bold text-white">
+                                    {cartCount}
+                                </span>
+                            )}
+                        </Link>
                     </nav>
                 </div>
 

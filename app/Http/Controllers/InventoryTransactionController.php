@@ -6,6 +6,7 @@ use App\Http\Requests\CheckoutRequest;
 use App\Models\InventoryTransaction;
 use App\Models\InventoryTransactionItem;
 use App\Models\Item;
+use App\Models\StockOpnameLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -111,11 +112,89 @@ class InventoryTransactionController extends Controller
             'item_category',
         ]);
 
+        // 3. Log Keluar Masuk Barang (Gabungan StockOpnameLog masuk/opname + InventoryTransactionItem keluar)
+        $incomingLogsQuery = StockOpnameLog::with(['item.ownerWorkArea', 'user'])
+            ->orderByDesc('opname_at')
+            ->orderByDesc('id');
+
+        if (!$user || !$user->isTknoAdmin()) {
+            $incomingLogsQuery->whereHas('item', function ($iq) {
+                $iq->whereDoesntHave('ownerWorkArea', fn ($wq) => $wq->whereRaw('LOWER(TRIM(name)) = ?', ['shop']));
+            });
+        }
+        if ($search !== '') {
+            $incomingLogsQuery->where(function ($q) use ($search) {
+                $q->where('po_number', 'like', "%{$search}%")
+                    ->orWhereHas('item', fn ($iq) => $iq->where('item_name', 'like', "%{$search}%")->orWhere('mn_code', 'like', "%{$search}%"))
+                    ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', "%{$search}%"));
+            });
+        }
+
+        $incomingLogs = $incomingLogsQuery->take(50)->get()->map(function ($log) {
+            return [
+                'id' => 'in-' . $log->id,
+                'direction' => $log->type === 'incoming' ? 'masuk' : 'opname',
+                'sort_time' => $log->opname_at?->toIso8601String() ?? $log->created_at?->toIso8601String(),
+                'item_name' => $log->item?->item_name ?? '-',
+                'mn_code' => $log->item?->mn_code,
+                'unit' => $log->item?->unit ?? 'PCS',
+                'qty_text' => $log->incoming_qty
+                    ? '+' . $log->incoming_qty
+                    : ($log->previous_system_stock . ' → ' . $log->new_actual_stock),
+                'actor' => $log->user?->name ?? 'Admin',
+                'notes' => collect([
+                    $log->po_number ? 'PO: ' . $log->po_number : null,
+                    $log->arrival_date ? 'Tgl: ' . $log->arrival_date : null,
+                ])->filter()->implode(' • '),
+                'photo_url' => $log->photo_url,
+            ];
+        });
+
+        $outgoingLogsQuery = InventoryTransactionItem::with(['item.ownerWorkArea', 'inventoryTransaction.user'])
+            ->whereHas('inventoryTransaction', function ($tq) {
+                $tq->whereNotIn('status', ['pending_approval', 'rejected']);
+            })
+            ->orderByDesc('id');
+
+        if (!$user || !$user->isTknoAdmin()) {
+            $outgoingLogsQuery->whereHas('item', function ($iq) {
+                $iq->whereDoesntHave('ownerWorkArea', fn ($wq) => $wq->whereRaw('LOWER(TRIM(name)) = ?', ['shop']));
+            });
+        }
+        if ($search !== '') {
+            $outgoingLogsQuery->where(function ($q) use ($search) {
+                $q->whereHas('item', fn ($iq) => $iq->where('item_name', 'like', "%{$search}%")->orWhere('mn_code', 'like', "%{$search}%"))
+                    ->orWhereHas('inventoryTransaction', fn ($tq) => $tq->where('requester_name', 'like', "%{$search}%")->orWhere('purpose_notes', 'like', "%{$search}%"));
+            });
+        }
+
+        $outgoingLogs = $outgoingLogsQuery->take(50)->get()->map(function ($tItem) {
+            $trx = $tItem->inventoryTransaction;
+            return [
+                'id' => 'out-' . $tItem->id,
+                'direction' => 'keluar',
+                'sort_time' => $trx?->created_at?->toIso8601String() ?? $tItem->created_at?->toIso8601String(),
+                'item_name' => $tItem->item?->item_name ?? '-',
+                'mn_code' => $tItem->item?->mn_code,
+                'unit' => $tItem->item?->unit ?? 'PCS',
+                'qty_text' => '-' . ($tItem->quantity ?? 0),
+                'actor' => $trx?->requester_name ?: ($trx?->user?->name ?? '-'),
+                'notes' => $trx?->purpose_notes ?? '',
+                'photo_url' => $trx?->checkout_photo_url,
+            ];
+        });
+
+        $stockLogs = $incomingLogs
+            ->concat($outgoingLogs)
+            ->sortByDesc('sort_time')
+            ->values();
+
         return Inertia::render('Transactions/Index', [
             'pendingTransactions' => $pendingQuery->get(),
             'historyTransactions' => $historyTransactions,
             'borrowedCount' => $borrowedCountQuery->count(),
             'availableItems' => $availableItems,
+            'stockLogs' => $stockLogs,
             'requesterNames' => InventoryTransaction::select('requester_name')
                 ->whereNotNull('requester_name')
                 ->where('requester_name', '!=', '')
@@ -128,6 +207,28 @@ class InventoryTransactionController extends Controller
                 'sort_dir' => $sortDir,
                 'status' => $statusFilter,
             ],
+        ]);
+    }
+
+    public function checkout(Request $request): Response
+    {
+        $requesterNames = InventoryTransaction::select('requester_name')
+            ->whereNotNull('requester_name')
+            ->where('requester_name', '!=', '')
+            ->distinct()
+            ->orderBy('requester_name')
+            ->get();
+
+        $purposeNotes = InventoryTransaction::select('purpose_notes')
+            ->distinct()
+            ->whereNotNull('purpose_notes')
+            ->where('purpose_notes', '!=', '')
+            ->pluck('purpose_notes')
+            ->values();
+
+        return Inertia::render('Checkout/Index', [
+            'requesterNames' => $requesterNames,
+            'purposeNotes' => $purposeNotes,
         ]);
     }
 

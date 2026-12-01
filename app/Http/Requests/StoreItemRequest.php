@@ -26,7 +26,7 @@ class StoreItemRequest extends FormRequest
             'po_numbers.*.number' => ['nullable', 'string', 'max:100'],
             'po_numbers.*.date' => ['nullable', 'string', 'max:50'],
             'sap_classification' => ['nullable', 'string', 'max:100'],
-            'sap_status' => ['nullable', 'in:PD,ND,VB'],
+            'sap_status' => ['nullable', 'string', 'max:50'],
             'reorder_point' => ['nullable', 'integer', 'min:0'],
             'min_lot_size' => ['nullable', 'integer', 'min:0'],
             'system_stock' => ['required', 'integer', 'min:0'],

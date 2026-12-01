@@ -3,8 +3,6 @@ import { useEffect, useState } from 'react';
 import { compressImages } from '@/Utils/imageCompressor';
 
 export default function ItemModal({ isOpen, onClose, item = null, user = null, locations = [], workAreas = [], types = [], units = [], sapClassifications = [] }) {
-    if (!isOpen) return null;
-
     const defaultUnits = units.length > 0 ? units : [
         'Eaches (EA)',
         'Pieces (PCS)',
@@ -21,6 +19,7 @@ export default function ItemModal({ isOpen, onClose, item = null, user = null, l
     const [activeTab, setActiveTab] = useState('workshop'); // 'workshop', 'sap', 'photos'
     const [selectedFiles, setSelectedFiles] = useState([]);
     const [previewUrls, setPreviewUrls] = useState([]);
+    const [incomingPhotoPreview, setIncomingPhotoPreview] = useState(null);
     const [isCompressing, setIsCompressing] = useState(false);
 
     const getCurrentDateTimeLocal = () => {
@@ -64,6 +63,10 @@ export default function ItemModal({ isOpen, onClose, item = null, user = null, l
             owner_work_area_id: history.owner_work_area_id ?? (workAreas[0]?.id || ''),
             notes: '',
             images: [],
+            incoming_qty: '',
+            incoming_po_number: '',
+            incoming_arrival_date: '',
+            incoming_photo: null,
         };
     };
 
@@ -97,6 +100,10 @@ export default function ItemModal({ isOpen, onClose, item = null, user = null, l
         owner_work_area_id: item?.owner_work_area_id ?? (workAreas[0]?.id || ''),
         notes: item?.notes ?? '',
         images: [],
+        incoming_qty: '',
+        incoming_po_number: '',
+        incoming_arrival_date: '',
+        incoming_photo: null,
     });
 
     useEffect(() => {
@@ -121,12 +128,17 @@ export default function ItemModal({ isOpen, onClose, item = null, user = null, l
                 owner_work_area_id: item.owner_work_area_id ?? (workAreas[0]?.id || ''),
                 notes: item.notes ?? '',
                 images: [],
+                incoming_qty: '',
+                incoming_po_number: '',
+                incoming_arrival_date: '',
+                incoming_photo: null,
             });
         } else {
             setData(getInitialCreateData());
         }
         setSelectedFiles([]);
         setPreviewUrls([]);
+        setIncomingPhotoPreview(null);
     }, [item, isOpen]);
 
     const handleFileChange = async (e) => {
@@ -158,6 +170,34 @@ export default function ItemModal({ isOpen, onClose, item = null, user = null, l
         } finally {
             setIsCompressing(false);
         }
+    };
+
+    const handleIncomingPhotoChange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        setIsCompressing(true);
+        try {
+            const [compressedFile] = await compressImages([file], {
+                maxWidth: 1600,
+                maxHeight: 1600,
+                quality: 0.75,
+                outputType: 'image/jpeg',
+            });
+            setData('incoming_photo', compressedFile || file);
+            setIncomingPhotoPreview(URL.createObjectURL(compressedFile || file));
+        } catch (error) {
+            console.error('Error compressing incoming photo:', error);
+            setData('incoming_photo', file);
+            setIncomingPhotoPreview(URL.createObjectURL(file));
+        } finally {
+            setIsCompressing(false);
+        }
+    };
+
+    const handleRemoveIncomingPhoto = () => {
+        setData('incoming_photo', null);
+        setIncomingPhotoPreview(null);
     };
 
     const saveSelectionHistory = () => {
@@ -220,6 +260,8 @@ export default function ItemModal({ isOpen, onClose, item = null, user = null, l
             });
         }
     };
+
+    if (!isOpen) return null;
 
     return (
         <div className="modal modal-open">
@@ -397,6 +439,11 @@ export default function ItemModal({ isOpen, onClose, item = null, user = null, l
                                 <label className="label py-1">
                                     <span className="label-text font-bold text-xs text-base-content">
                                         Stok Sistem (Current Available) <span className="text-error">*</span>
+                                        {isEdit && Number(data.incoming_qty) > 0 && (
+                                            <span className="ml-1.5 text-emerald-600 font-mono">
+                                                (+{Number(data.incoming_qty)} → {Number(data.system_stock || 0) + Number(data.incoming_qty)})
+                                            </span>
+                                        )}
                                     </span>
                                 </label>
                                 <input
@@ -423,57 +470,221 @@ export default function ItemModal({ isOpen, onClose, item = null, user = null, l
                                     onChange={(e) => setData('actual_stock', e.target.value)}
                                     className="input input-bordered input-sm w-full font-mono"
                                 />
+                                {errors.actual_stock && <span className="text-error text-xs">{errors.actual_stock}</span>}
                             </div>
 
                             {item && (
-                                <div className="md:col-span-3 bg-base-200/40 rounded-lg border border-base-300 p-3 space-y-2">
+                                <div className="md:col-span-3 bg-emerald-50/50 rounded-xl border border-emerald-200 p-3.5 space-y-3">
                                     <div className="flex items-center justify-between">
-                                        <span className="text-xs font-bold text-base-content">
-                                            📋 Log Stock Opname
-                                        </span>
-                                        <span className="text-[11px] text-base-content/60">
-                                            {item?.stock_opname_logs?.length || 0} riwayat
-                                        </span>
-                                    </div>
-                                    {item?.stock_opname_logs && item.stock_opname_logs.length > 0 ? (
-                                        <div className="max-h-36 overflow-y-auto divide-y divide-base-200 bg-base-100 rounded border border-base-200">
-                                            {item.stock_opname_logs.map((log) => (
-                                                <div
-                                                    key={log.id}
-                                                    className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]"
-                                                >
-                                                    <div className="min-w-0">
-                                                        <span className="font-mono text-base-content/70">
-                                                            {new Date(log.opname_at).toLocaleString('id-ID', {
-                                                                dateStyle: 'medium',
-                                                                timeStyle: 'short',
-                                                            })}
-                                                        </span>
-                                                        {log.user?.name && (
-                                                            <span className="text-base-content/60 ml-2">
-                                                                oleh <b>{log.user.name}</b>
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    <div className="font-mono shrink-0">
-                                                        <span className="text-base-content/50">
-                                                            {log.previous_system_stock}
-                                                        </span>
-                                                        <span className="mx-1">→</span>
-                                                        <span className="font-bold text-primary">
-                                                            {log.new_actual_stock} {item.unit || 'PCS'}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            ))}
+                                        <div>
+                                            <span className="text-xs font-bold text-emerald-900 block">
+                                                📦 Tambah Barang Masuk (Opsional)
+                                            </span>
+                                            <span className="text-[11px] text-emerald-700/80 block">
+                                                Isi jika ada barang datang baru. Qty akan otomatis ditambahkan ke stok sistem saat disimpan.
+                                            </span>
                                         </div>
-                                    ) : (
-                                        <p className="text-[11px] text-base-content/50 italic">
-                                            Belum ada riwayat stock opname untuk barang ini.
-                                        </p>
-                                    )}
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                        <div>
+                                            <label className="label py-0.5">
+                                                <span className="label-text font-semibold text-[11px] text-base-content">
+                                                    Nomor PO (Opsional)
+                                                </span>
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={data.incoming_po_number ?? ''}
+                                                onChange={(e) => setData('incoming_po_number', e.target.value)}
+                                                placeholder="e.g. 519870237840"
+                                                className="input input-bordered input-sm w-full font-mono text-xs bg-white"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="label py-0.5">
+                                                <span className="label-text font-semibold text-[11px] text-base-content">
+                                                    Tanggal Kedatangan (Opsional)
+                                                </span>
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={data.incoming_arrival_date ?? ''}
+                                                onChange={(e) => setData('incoming_arrival_date', e.target.value)}
+                                                placeholder="Tgl (e.g. 01/12/2026)"
+                                                className="input input-bordered input-sm w-full font-mono text-xs bg-white"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="label py-0.5">
+                                                <span className="label-text font-semibold text-[11px] text-base-content">
+                                                    Qty Datang ({item.unit || 'PCS'})
+                                                </span>
+                                            </label>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                value={data.incoming_qty ?? ''}
+                                                onChange={(e) => setData('incoming_qty', e.target.value)}
+                                                placeholder="0"
+                                                className="input input-bordered input-sm w-full font-mono text-xs bg-white"
+                                            />
+                                            {errors.incoming_qty && <span className="text-error text-[11px]">{errors.incoming_qty}</span>}
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label className="label py-0.5">
+                                            <span className="label-text font-semibold text-[11px] text-base-content">
+                                                Foto Bukti Kedatangan (Tidak Wajib)
+                                            </span>
+                                        </label>
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            capture="environment"
+                                            onChange={handleIncomingPhotoChange}
+                                            className="file-input file-input-bordered file-input-xs w-full bg-white text-xs"
+                                        />
+                                        {errors.incoming_photo && <span className="text-error text-[11px] block mt-1">{errors.incoming_photo}</span>}
+                                        {incomingPhotoPreview && (
+                                            <div className="mt-2 relative inline-block rounded-lg overflow-hidden border border-emerald-300 h-20 bg-slate-900">
+                                                <img
+                                                    src={incomingPhotoPreview}
+                                                    alt="Bukti Barang Masuk"
+                                                    className="h-full w-auto object-contain"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={handleRemoveIncomingPhoto}
+                                                    className="btn btn-xs btn-circle btn-error text-white absolute top-1 right-1"
+                                                >
+                                                    ✕
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             )}
+
+                            {item && (() => {
+                                const inLogs = (item?.stock_opname_logs || []).map((log) => ({
+                                    key: `in-${log.id}`,
+                                    direction: log.type === 'incoming' ? 'masuk' : 'opname',
+                                    date: log.opname_at || log.created_at,
+                                    actor: log.user?.name || '-',
+                                    qtyText: log.incoming_qty
+                                        ? `+${log.incoming_qty} ${item.unit || 'PCS'}`
+                                        : `${log.previous_system_stock} → ${log.new_actual_stock} ${item.unit || 'PCS'}`,
+                                    meta: [
+                                        log.po_number ? `PO: ${log.po_number}` : null,
+                                        log.arrival_date ? `Tgl: ${log.arrival_date}` : null,
+                                    ].filter(Boolean).join(' • '),
+                                    photoUrl: log.photo_url || null,
+                                }));
+
+                                const outLogs = (item?.transaction_items || []).map((t) => ({
+                                    key: `out-${t.id}`,
+                                    direction: 'keluar',
+                                    date: t.inventory_transaction?.created_at || t.created_at,
+                                    actor: t.inventory_transaction?.requester_name || '-',
+                                    qtyText: `-${t.quantity || 0} ${item.unit || 'PCS'}`,
+                                    meta: t.inventory_transaction?.purpose_notes || '',
+                                    photoUrl: t.inventory_transaction?.checkout_photo_url || null,
+                                }));
+
+                                const combinedLogs = [...inLogs, ...outLogs].sort(
+                                    (a, b) => new Date(b.date || 0) - new Date(a.date || 0)
+                                );
+
+                                return (
+                                    <div className="md:col-span-3 bg-base-200/40 rounded-lg border border-base-300 p-3 space-y-2">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-bold text-base-content">
+                                                📋 Log Masuk dan Keluar
+                                            </span>
+                                            <span className="text-[11px] text-base-content/60">
+                                                {combinedLogs.length} riwayat
+                                            </span>
+                                        </div>
+                                        {combinedLogs.length > 0 ? (
+                                            <div className="max-h-40 overflow-y-auto divide-y divide-base-200 bg-base-100 rounded border border-base-200">
+                                                {combinedLogs.map((log) => (
+                                                    <div
+                                                        key={log.key}
+                                                        className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]"
+                                                    >
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                                <span
+                                                                    className={`badge badge-xs font-semibold ${
+                                                                        log.direction === 'masuk'
+                                                                            ? 'badge-success text-white'
+                                                                            : log.direction === 'keluar'
+                                                                                ? 'badge-warning'
+                                                                                : 'badge-ghost'
+                                                                    }`}
+                                                                >
+                                                                    {log.direction === 'masuk'
+                                                                        ? 'Masuk'
+                                                                        : log.direction === 'keluar'
+                                                                            ? 'Keluar'
+                                                                            : 'Opname'}
+                                                                </span>
+                                                                <span className="font-mono text-base-content/70">
+                                                                    {log.date
+                                                                        ? new Date(log.date).toLocaleString('id-ID', {
+                                                                              dateStyle: 'medium',
+                                                                              timeStyle: 'short',
+                                                                          })
+                                                                        : '-'}
+                                                                </span>
+                                                                {log.actor && log.actor !== '-' && (
+                                                                    <span className="text-base-content/60">
+                                                                        oleh <b>{log.actor}</b>
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {log.meta && (
+                                                                <div className="text-[10px] text-base-content/60 truncate mt-0.5">
+                                                                    {log.meta}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        <div className="flex items-center gap-2 shrink-0">
+                                                            {log.photoUrl && (
+                                                                <a
+                                                                    href={log.photoUrl}
+                                                                    target="_blank"
+                                                                    rel="noreferrer"
+                                                                    className="text-[10px] text-primary hover:underline"
+                                                                >
+                                                                    📷 Foto
+                                                                </a>
+                                                            )}
+                                                            <span
+                                                                className={`font-mono font-bold ${
+                                                                    log.direction === 'masuk'
+                                                                        ? 'text-success'
+                                                                        : log.direction === 'keluar'
+                                                                            ? 'text-warning'
+                                                                            : 'text-primary'
+                                                                }`}
+                                                            >
+                                                                {log.qtyText}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <p className="text-[11px] text-base-content/50 italic">
+                                                Belum ada riwayat masuk dan keluar untuk barang ini.
+                                            </p>
+                                        )}
+                                    </div>
+                                );
+                            })()}
 
                             <div>
                                 <label className="label py-1">
@@ -776,6 +987,12 @@ export default function ItemModal({ isOpen, onClose, item = null, user = null, l
                                     </div>
                                 </div>
                             )}
+                        </div>
+                    )}
+
+                    {Object.keys(errors).length > 0 && (
+                        <div className="alert alert-error text-xs py-2.5 mt-4 rounded-xl text-white">
+                            <span>Gagal menyimpan: {Object.values(errors)[0]}</span>
                         </div>
                     )}
 

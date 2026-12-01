@@ -198,15 +198,34 @@ export default function ItemCard({
                             <span className="font-semibold">Catatan:</span> {item.notes}
                         </div>
                     )}
-                    <RiwayatPengambilan history={item.transaction_items
-                        ? item.transaction_items.map((t) => ({
-                            id: t.id,
-                            waktu: formatDateDDMMYYYYHHMMSS(t.inventory_transaction?.created_at) ?? '-',
-                            pemohon: t.inventory_transaction?.requester_name ?? '-',
-                            qty: t.quantity ?? 0,
-                            buktiFoto: t.inventory_transaction?.checkout_photo_url ?? '',
-                        }))
-                        : []} />
+                    <RiwayatPengambilan
+                        history={[
+                            ...(item.transaction_items
+                                ? item.transaction_items.map((t) => ({
+                                    id: `out-${t.id}`,
+                                    direction: 'keluar',
+                                    sortTime: t.inventory_transaction?.created_at || t.created_at,
+                                    waktu: formatDateDDMMYYYYHHMMSS(t.inventory_transaction?.created_at) ?? '-',
+                                    pemohon: t.inventory_transaction?.requester_name ?? '-',
+                                    qty: t.quantity ?? 0,
+                                    qtyText: `${t.quantity ?? 0}x`,
+                                    buktiFoto: t.inventory_transaction?.checkout_photo_url ?? '',
+                                }))
+                                : []),
+                            ...(item.stock_opname_logs
+                                ? item.stock_opname_logs.map((log) => ({
+                                    id: `in-${log.id}`,
+                                    direction: log.type === 'incoming' ? 'masuk' : 'opname',
+                                    sortTime: log.opname_at || log.created_at,
+                                    waktu: formatDateDDMMYYYYHHMMSS(log.opname_at || log.created_at) ?? '-',
+                                    pemohon: log.user?.name || (log.po_number ? `PO ${log.po_number}` : 'Admin'),
+                                    qty: log.incoming_qty ?? log.new_actual_stock ?? 0,
+                                    qtyText: log.incoming_qty ? `+${log.incoming_qty}x` : `${log.previous_system_stock}→${log.new_actual_stock}`,
+                                    buktiFoto: log.photo_url ?? '',
+                                }))
+                                : []),
+                        ]}
+                    />
                 </div>
 
                 {/* Actions */}

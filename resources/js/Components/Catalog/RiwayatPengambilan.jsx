@@ -35,14 +35,19 @@ const sampleHistory = [
 export default function RiwayatPengambilan({ history = sampleHistory }) {
     const [showAll, setShowAll] = useState(false);
 
-    const sortedHistory = [...history].sort((a, b) => b.id - a.id);
+    const sortedHistory = [...history].sort((a, b) => {
+        const timeA = a.sortTime ? new Date(a.sortTime).getTime() : 0;
+        const timeB = b.sortTime ? new Date(b.sortTime).getTime() : 0;
+        if (timeA !== timeB) return timeB - timeA;
+        return Number(b.id || 0) - Number(a.id || 0);
+    });
     const displayedHistory = showAll ? sortedHistory : sortedHistory.slice(0, 1);
 
     return (
         <div className="w-full max-w-xl rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-slate-800">
-                    History Pengambilan {showAll ? `(${sortedHistory.length})` : "(Terakhir)"}
+                    Log Keluar Masuk Barang {showAll ? `(${sortedHistory.length})` : "(Terakhir)"}
                 </h3>
                 {sortedHistory.length > 1 && (
                     <button
@@ -64,17 +69,36 @@ export default function RiwayatPengambilan({ history = sampleHistory }) {
                         {displayedHistory.length === 0 ? (
                             <tr>
                                 <td className="p-3 text-center text-xs text-slate-400">
-                                    Belum ada riwayat pengambilan
+                                    Belum ada log keluar masuk barang
                                 </td>
                             </tr>
                         ) : (
                             displayedHistory.map((item) => (
                                 <tr key={item.id} className="hover:bg-slate-50/70">
                                     <td className="p-2.5 text-slate-700">
-                                        <ClickFotoTrigger
-                                            label={`${item.waktu} - ${item.pemohon} - ${item.qty}x`}
-                                            fotoUrl={item.buktiFoto}
-                                        />
+                                        <div className="flex items-center gap-1.5">
+                                            {item.direction && (
+                                                <span
+                                                    className={`inline-block shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                                        item.direction === "masuk"
+                                                            ? "bg-emerald-100 text-emerald-700"
+                                                            : item.direction === "keluar"
+                                                                ? "bg-amber-100 text-amber-800"
+                                                                : "bg-slate-100 text-slate-600"
+                                                    }`}
+                                                >
+                                                    {item.direction === "masuk"
+                                                        ? "Masuk"
+                                                        : item.direction === "keluar"
+                                                            ? "Keluar"
+                                                            : "Opname"}
+                                                </span>
+                                            )}
+                                            <ClickFotoTrigger
+                                                label={`${item.waktu} - ${item.pemohon} - ${item.qtyText ?? `${item.qty}x`}`}
+                                                fotoUrl={item.buktiFoto}
+                                            />
+                                        </div>
                                     </td>
                                 </tr>
                             ))
