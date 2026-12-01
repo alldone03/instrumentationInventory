@@ -522,7 +522,9 @@ export default function Index({
                                                 </th>
                                                 <th>Bukti Foto</th>
                                                 <th>Catatan</th>
-                                                <th className="text-center">Action</th>
+                                                {user?.role !== 'tkno' && (
+                                                    <th className="text-center">Action</th>
+                                                )}
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -620,34 +622,36 @@ export default function Index({
                                                             </p>
                                                         )}
                                                     </td>
-                                                    <td className="text-center whitespace-nowrap">
-                                                        <div className="flex items-center justify-center gap-1.5">
-                                                            {isUnreturnedTool(trx) && (
+                                                    {user?.role !== 'tkno' && (
+                                                        <td className="text-center whitespace-nowrap">
+                                                            <div className="flex items-center justify-center gap-1.5">
+                                                                {isUnreturnedTool(trx) && (
+                                                                    <button
+                                                                        onClick={() => handleOpenReturn(trx)}
+                                                                        className="btn btn-secondary btn-xs text-white font-semibold shadow-sm gap-1"
+                                                                    >
+                                                                        <span>🔄</span>
+                                                                        <span>Kembalikan</span>
+                                                                    </button>
+                                                                )}
                                                                 <button
                                                                     onClick={() => handleOpenReturn(trx)}
-                                                                    className="btn btn-secondary btn-xs text-white font-semibold shadow-sm gap-1"
+                                                                    className="btn btn-outline btn-xs font-semibold"
                                                                 >
-                                                                    <span>🔄</span>
-                                                                    <span>Kembalikan</span>
+                                                                    Edit
                                                                 </button>
-                                                            )}
-                                                            <button
-                                                                onClick={() => handleOpenReturn(trx)}
-                                                                className="btn btn-outline btn-xs font-semibold"
-                                                            >
-                                                                Edit
-                                                            </button>
-                                                            {user?.role === 'tkno_admin' && (
-                                                                <button
-                                                                    onClick={() => handleDeleteTransaction(trx)}
-                                                                    className="btn btn-error btn-xs text-white font-semibold"
-                                                                    title="Hapus Transaksi"
-                                                                >
-                                                                    🗑️ Hapus
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                    </td>
+                                                                {user?.role === 'tkno_admin' && (
+                                                                    <button
+                                                                        onClick={() => handleDeleteTransaction(trx)}
+                                                                        className="btn btn-error btn-xs text-white font-semibold"
+                                                                        title="Hapus Transaksi"
+                                                                    >
+                                                                        🗑️ Hapus
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                    )}
                                                 </tr>
                                             ))}
                                         </tbody>
