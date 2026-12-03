@@ -5,13 +5,112 @@ import PhotoGalleryModal from '@/Components/Catalog/PhotoGalleryModal';
 import StockOpnameModal from '@/Components/Catalog/StockOpnameModal';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-export default function Index({ items, filters = {}, locations = [], workAreas = [], types = [], units = [], sapClassifications = [], requesterNames, purposeNotes = [], selectedSapItemIds = [] }) {
+const levenshteinDistance = (a, b) => {
+    const m = a.length;
+    const n = b.length;
+    if (m === 0) return n;
+    if (n === 0) return m;
+    const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+    for (let i = 0; i <= m; i++) dp[i][0] = i;
+    for (let j = 0; j <= n; j++) dp[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            dp[i][j] = Math.min(
+                dp[i - 1][j] + 1,
+                dp[i][j - 1] + 1,
+                dp[i - 1][j - 1] + cost
+            );
+        }
+    }
+    return dp[m][n];
+};
+
+const isSubsequence = (needle, haystack) => {
+    let i = 0;
+    for (let j = 0; j < haystack.length && i < needle.length; j++) {
+        if (needle[i] === haystack[j]) i++;
+    }
+    return i === needle.length;
+};
+
+const renderHighlightedText = (text, query) => {
+    if (!text) return null;
+    const trimmed = (query || '').trim();
+    if (trimmed.length < 2) return text;
+
+    const tokens = trimmed
+        .split(/\s+/)
+        .filter((t) => t.length >= 2)
+        .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
+    if (tokens.length > 0) {
+        const regex = new RegExp(`(${tokens.join('|')})`, 'gi');
+        const parts = text.split(regex);
+        if (parts.length > 1) {
+            return parts.map((part, idx) =>
+                idx % 2 === 1 ? (
+                    <span
+                        key={idx}
+                        className="font-extrabold text-primary bg-primary/10 px-0.5 rounded"
+                    >
+                        {part}
+                    </span>
+                ) : (
+                    part
+                )
+            );
+        }
+    }
+
+    // Fallback: highlight word(s) that fuzzy-match compactQuery (e.g. "lodcel" -> "Load Cell")
+    const compactQuery = trimmed.toLowerCase().replace(/[\s\-_]+/g, '');
+    const segments = text.split(/(\s+)/);
+    const wordIndices = segments
+        .map((seg, idx) => ({ seg, idx }))
+        .filter((item) => item.seg.trim().length > 0);
+
+    const matchedWordIndices = new Set();
+    for (let i = 0; i < wordIndices.length; i++) {
+        const w1 = wordIndices[i].seg.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (w1 && levenshteinDistance(compactQuery, w1) <= Math.max(1, Math.floor(Math.max(compactQuery.length, w1.length) * 0.45))) {
+            matchedWordIndices.add(wordIndices[i].idx);
+        }
+        if (i < wordIndices.length - 1) {
+            const w2 = wordIndices[i + 1].seg.toLowerCase().replace(/[^a-z0-9]/g, '');
+            const pair = w1 + w2;
+            if (pair && levenshteinDistance(compactQuery, pair) <= Math.max(1, Math.floor(Math.max(compactQuery.length, pair.length) * 0.45))) {
+                matchedWordIndices.add(wordIndices[i].idx);
+                matchedWordIndices.add(wordIndices[i + 1].idx);
+            }
+        }
+    }
+
+    if (matchedWordIndices.size === 0) return text;
+
+    return segments.map((seg, idx) =>
+        matchedWordIndices.has(idx) ? (
+            <span
+                key={idx}
+                className="font-extrabold text-primary bg-primary/10 px-0.5 rounded"
+            >
+                {seg}
+            </span>
+        ) : (
+            seg
+        )
+    );
+};
+
+export default function Index({ items, filters = {}, locations = [], workAreas = [], types = [], units = [], sapClassifications = [], requesterNames, purposeNotes = [], searchSuggestions = [], selectedSapItemIds = [] }) {
     const { auth } = usePage().props;
     const user = auth.user;
 
     const [search, setSearch] = useState(filters.search || '');
+    const [isSearchFocused, setIsSearchFocused] = useState(false);
+    const searchBoxRef = useRef(null);
     const [selectedType, setSelectedType] = useState(filters.type || '');
     const [selectedLocation, setSelectedLocation] = useState(filters.location_id || '');
     const [selectedArea, setSelectedArea] = useState(filters.owner_work_area_id || '');
@@ -173,10 +272,97 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
     const searchTimeoutRef = useRef(null);
 
     useEffect(() => {
+        const handleClickOutside = (e) => {
+            if (searchBoxRef.current && !searchBoxRef.current.contains(e.target)) {
+                setIsSearchFocused(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
         return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
             if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
         };
     }, []);
+
+    const computedSuggestions = useMemo(() => {
+        const rawQuery = search.trim().toLowerCase();
+        if (rawQuery.length < 2 || !searchSuggestions?.length) return [];
+
+        const compactQuery = rawQuery.replace(/[\s\-_]+/g, '');
+        const queryTokens = rawQuery.split(/\s+/).filter(Boolean);
+
+        const scored = [];
+        for (const item of searchSuggestions) {
+            const name = (item.item_name || '').trim();
+            const sap = (item.sap_description || '').trim();
+            const mn = (item.mn_code || '').trim();
+            const haystack = `${name} ${sap} ${mn}`.toLowerCase();
+            const compactName = name.toLowerCase().replace(/[\s\-_]+/g, '');
+
+            let score = Infinity;
+            let isFuzzy = false;
+
+            if (name.toLowerCase().includes(rawQuery) || mn.toLowerCase().includes(rawQuery)) {
+                score = name.toLowerCase().startsWith(rawQuery) ? 0 : 1;
+            } else if (sap.toLowerCase().includes(rawQuery)) {
+                score = 2;
+            } else if (compactName.includes(compactQuery)) {
+                score = 3;
+                isFuzzy = true;
+            } else {
+                // Sliding window / token fuzzy match (e.g. "lodcel" -> "load cell")
+                isFuzzy = true;
+                const words = haystack.split(/[\s\-_/]+/).filter((w) => w.length >= 2);
+
+                // Check joined 2-word pairs too (so "lodcel" matches "load" + "cell" = "loadcell")
+                const candidates = [...words];
+                for (let i = 0; i < words.length - 1; i++) {
+                    candidates.push(words[i] + words[i + 1]);
+                }
+
+                let bestDist = Infinity;
+                for (const cand of candidates) {
+                    const dist = levenshteinDistance(compactQuery, cand);
+                    const maxAllowed = Math.max(1, Math.floor(Math.max(compactQuery.length, cand.length) * 0.45));
+                    if (dist <= maxAllowed && dist < bestDist) {
+                        bestDist = dist;
+                    }
+                }
+
+                // Also check multi-word query tokens individually
+                if (bestDist === Infinity && queryTokens.length > 1) {
+                    const allMatch = queryTokens.every((qt) =>
+                        candidates.some((c) => c.includes(qt) || levenshteinDistance(qt, c) <= 2)
+                    );
+                    if (allMatch) bestDist = 3;
+                }
+
+                if (bestDist !== Infinity) {
+                    score = 10 + bestDist;
+                } else if (compactQuery.length >= 4 && isSubsequence(compactQuery, compactName)) {
+                    score = 20;
+                }
+            }
+
+            if (score < Infinity) {
+                scored.push({ ...item, score, isFuzzy });
+            }
+        }
+
+        scored.sort((a, b) => a.score - b.score || a.item_name.localeCompare(b.item_name));
+
+        const seen = new Set();
+        const unique = [];
+        for (const s of scored) {
+            const key = s.item_name.toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                unique.push(s);
+                if (unique.length >= 8) break;
+            }
+        }
+        return unique;
+    }, [search, searchSuggestions]);
 
     const applyFilters = (newFilters) => {
         router.get(
@@ -394,11 +580,18 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                             {/* Search Input */}
                             <div className='flex flex-col gap-3'>
 
-                                <div className="relative flex-1">
+                                <div ref={searchBoxRef} className="relative flex-1">
                                     <input
                                         type="text"
                                         value={search}
-                                        onChange={(e) => handleSearchChange(e.target.value)}
+                                        onFocus={() => setIsSearchFocused(true)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Escape') setIsSearchFocused(false);
+                                        }}
+                                        onChange={(e) => {
+                                            setIsSearchFocused(true);
+                                            handleSearchChange(e.target.value);
+                                        }}
                                         placeholder="Cari nama barang, deskripsi SAP, atau nomor MN (e.g. 6193311)..."
                                         className="input input-bordered input-sm w-full pl-9 text-xs"
                                     />
@@ -415,6 +608,50 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                                             d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
                                         />
                                     </svg>
+
+                                    {isSearchFocused && search.trim().length >= 2 && computedSuggestions.length > 0 && (
+                                        <div className="absolute left-0 right-0 mt-1 bg-base-100 border border-base-300 rounded-xl shadow-xl z-40 max-h-64 overflow-y-auto divide-y divide-base-200">
+                                            <div className="px-3 py-1.5 bg-base-200/50 text-[10px] font-semibold text-base-content/60 flex items-center justify-between">
+                                                <span>
+                                                    {computedSuggestions.some((s) => s.isFuzzy)
+                                                        ? '💡 Mungkin maksud Anda:'
+                                                        : '🔍 Saran Pencarian'}
+                                                </span>
+                                                <span>{computedSuggestions.length} hasil</span>
+                                            </div>
+                                            {computedSuggestions.map((s) => (
+                                                <button
+                                                    key={s.id}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (searchTimeoutRef.current) {
+                                                            clearTimeout(searchTimeoutRef.current);
+                                                        }
+                                                        setSearch(s.item_name);
+                                                        setIsSearchFocused(false);
+                                                        applyFilters({ search: s.item_name });
+                                                    }}
+                                                    className="w-full text-left px-3 py-2 hover:bg-primary/10 transition flex items-center justify-between gap-2 text-xs"
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="font-medium text-base-content truncate">
+                                                            {renderHighlightedText(s.item_name, search)}
+                                                        </div>
+                                                        {s.sap_description && (
+                                                            <div className="text-[10px] text-base-content/50 truncate">
+                                                                SAP: {renderHighlightedText(s.sap_description, search)}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    {s.mn_code && (
+                                                        <span className="badge badge-ghost badge-xs font-mono shrink-0">
+                                                            {renderHighlightedText(s.mn_code, search)}
+                                                        </span>
+                                                    )}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className='flex flex-col gap-3 md:flex-row justify-between'>

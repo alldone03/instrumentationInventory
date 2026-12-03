@@ -290,8 +290,7 @@ class InventoryTransactionController extends Controller
                 }
 
                 $status = $requiresApproval ? 'pending_approval' : 'borrowed';
-                $countToday = InventoryTransaction::whereDate('created_at', today())->count() + 1;
-                $toolCode = sprintf('TRX-%s-%04d', $datePrefix, $countToday);
+                $toolCode = $this->generateTransactionCode($datePrefix);
 
                 $toolTransaction = InventoryTransaction::create([
                     'transaction_code' => $toolCode,
@@ -338,8 +337,7 @@ class InventoryTransactionController extends Controller
                 }
 
                 $status = $requiresApproval ? 'pending_approval' : 'completed';
-                $countToday = InventoryTransaction::whereDate('created_at', today())->count() + 1;
-                $materialCode = sprintf('TRX-%s-%04d', $datePrefix, $countToday);
+                $materialCode = $this->generateTransactionCode($datePrefix);
 
                 $materialTransaction = InventoryTransaction::create([
                     'transaction_code' => $materialCode,
@@ -494,6 +492,43 @@ class InventoryTransactionController extends Controller
         return redirect()->back()->with('success', "Alat untuk transaksi {$transaction->transaction_code} berhasil dikembalikan dan stok telah dikembalikan ke sistem.");
     }
 
+    private function generateTransactionCode(string $datePrefix): string
+    {
+        $prefix = "TRX-{$datePrefix}-";
+        $latestCode = InventoryTransaction::where('transaction_code', 'like', "{$prefix}%")
+            ->lockForUpdate()
+            ->orderByDesc('transaction_code')
+            ->value('transaction_code');
+
+        $nextNumber = 1;
+        if ($latestCode && preg_match('/-(\d+)$/', $latestCode, $matches)) {
+            $nextNumber = ((int) $matches[1]) + 1;
+        }
+
+        do {
+            $code = sprintf('%s%04d', $prefix, $nextNumber);
+            $nextNumber++;
+        } while (InventoryTransaction::where('transaction_code', $code)->exists());
+
+        return $code;
+    }
+
+    private function isSharedToolTransaction(InventoryTransaction $transaction): bool
+    {
+        if ($transaction->transaction_type !== 'tool_borrow') {
+            return false;
+        }
+        $transaction->loadMissing('items.item.ownerWorkArea');
+        if ($transaction->items->isEmpty()) {
+            return false;
+        }
+
+        return $transaction->items->every(function ($tItem) {
+            $areaName = strtolower($tItem->item?->ownerWorkArea?->name ?? '');
+            return str_contains($areaName, 'umum') || str_contains($areaName, 'shared');
+        });
+    }
+
     public function editReturn(Request $request, InventoryTransaction $transaction): Response
     {
         $user = $request->user();
@@ -504,6 +539,15 @@ class InventoryTransactionController extends Controller
             'items.item.location',
             'approver',
         ]);
+
+        if ($user->isTkno()) {
+            $canSelfReturn = (int) $transaction->user_id === (int) $user->id
+                && in_array($transaction->status, ['borrowed', 'partially_returned'], true)
+                && $this->isSharedToolTransaction($transaction);
+            if (!$canSelfReturn) {
+                abort(403, 'Anda hanya dapat mengembalikan alat Umum / Shared yang sedang Anda pinjam.');
+            }
+        }
 
         $availableItemsQuery = Item::query()->orderBy('item_name');
         if (!$user || !$user->isTknoAdmin()) {
@@ -536,10 +580,22 @@ class InventoryTransactionController extends Controller
 
     public function returnToolData(Request $request, InventoryTransaction $transaction): RedirectResponse
     {
+        $user = $request->user();
+        $isTknoSelfReturn = $user && $user->isTkno();
+
+        if ($isTknoSelfReturn) {
+            $canSelfReturn = (int) $transaction->user_id === (int) $user->id
+                && in_array($transaction->status, ['borrowed', 'partially_returned'], true)
+                && $this->isSharedToolTransaction($transaction);
+            if (!$canSelfReturn) {
+                abort(403, 'Anda hanya dapat mengembalikan alat Umum / Shared yang sedang Anda pinjam.');
+            }
+        }
+
         $validated = $request->validate([
-            'return_photo' => ['nullable', 'file', 'image', 'max:5120'],
+            'return_photo' => [$isTknoSelfReturn ? 'required' : 'nullable', 'file', 'image', 'max:5120'],
             'waktu' => ['nullable', 'date'],
-            'pemohon' => ['nullable', 'string', 'max:255'],
+            'pemohon' => [$isTknoSelfReturn ? 'required' : 'nullable', 'string', 'max:255'],
             'catatan' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.transaction_item_id' => ['nullable', 'integer'],
@@ -548,6 +604,8 @@ class InventoryTransactionController extends Controller
             'items.*.return_qty' => ['required', 'integer', 'min:0'],
         ], [
             'items.required' => 'Data item pengembalian wajib diisi.',
+            'return_photo.required' => 'Bukti foto pengembalian wajib diunggah.',
+            'pemohon.required' => 'Nama pengembali wajib diisi.',
         ]);
 
         $photoPath = null;

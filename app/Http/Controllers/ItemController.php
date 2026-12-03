@@ -60,6 +60,14 @@ class ItemController extends Controller
             ->pluck('purpose_notes')
             ->values();
 
+        $searchSuggestionsQuery = Item::query()->orderBy('item_name');
+        if (!$user || !$user->isTknoAdmin()) {
+            $searchSuggestionsQuery->whereDoesntHave('ownerWorkArea', function ($q) {
+                $q->whereRaw('LOWER(TRIM(name)) = ?', ['shop']);
+            });
+        }
+        $searchSuggestions = $searchSuggestionsQuery->get(['id', 'item_name', 'sap_description', 'mn_code']);
+
         return Inertia::render('Items/Index', [
             'items' => $items,
             'filters' => $filters,
@@ -71,6 +79,7 @@ class ItemController extends Controller
             'sapClassifications' => $options['sapClassifications'],
             'requesterNames' => $requester_name,
             'purposeNotes' => $purposeNotes,
+            'searchSuggestions' => $searchSuggestions,
             'transactionItems' => $items->load('transactionItems')->toArray(),
             'selectedSapItemIds' => $user && $user->role === 'tkno_admin'
                 ? Item::where('is_sap_selected', true)->pluck('id')->values()->all()

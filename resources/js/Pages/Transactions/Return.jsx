@@ -1,6 +1,6 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import CreatableSelect from '@/Components/CreatableSelect';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 const toDateTimeLocalValue = (dateString) => {
@@ -16,6 +16,8 @@ export default function ReturnPage({
     availableItems = [],
     requesterNames = [],
 }) {
+    const { auth } = usePage().props;
+    const isTknoSelfReturn = auth?.user?.role === 'tkno';
     const fileInputRef = useRef(null);
     const dropdownRef = useRef(null);
     const [photoPreview, setPhotoPreview] = useState(
@@ -289,6 +291,17 @@ export default function ReturnPage({
     const handleSubmit = (e) => {
         e.preventDefault();
 
+        if (isTknoSelfReturn) {
+            if (!data.pemohon || !data.pemohon.trim()) {
+                setClientError('Nama pengembali wajib diisi.');
+                return;
+            }
+            if (!data.return_photo) {
+                setClientError('Bukti foto pengembalian wajib diunggah.');
+                return;
+            }
+        }
+
         if (data.items.length === 0) {
             setClientError('Minimal harus ada 1 barang dalam transaksi.');
             return;
@@ -340,8 +353,17 @@ export default function ReturnPage({
                 </div>
 
                 <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                    {isTknoSelfReturn && (
+                        <div className="alert alert-info text-xs py-2.5 mb-5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900">
+                            <span>
+                                ℹ️ <b>Pengembalian Mandiri (Alat Umum / Shared)</b> — Wajib menyertakan <b>Nama Pengembali</b> dan <b>Bukti Foto Pengembalian</b>.
+                            </span>
+                        </div>
+                    )}
+
                     <form onSubmit={handleSubmit} className="space-y-5">
                         {/* Searchable Dropdown & Tambah Barang */}
+                        {!isTknoSelfReturn && (
                         <div className="bg-base-200/40 p-4 rounded-xl border border-base-300 space-y-2.5">
                             <div className="flex items-center justify-between">
                                 <span className="font-bold text-xs text-base-content">
@@ -462,6 +484,7 @@ export default function ReturnPage({
                                 </button>
                             </div>
                         </div>
+                        )}
 
                         {/* Form Informasi Transaksi */}
                         <div className="bg-base-200/30 p-4 rounded-xl border border-base-300 space-y-3">
@@ -496,7 +519,10 @@ export default function ReturnPage({
 
                                 <div className="form-control">
                                     <label className="label py-1">
-                                        <span className="label-text text-xs font-semibold">Pemohon</span>
+                                        <span className="label-text text-xs font-semibold">
+                                            {isTknoSelfReturn ? 'Nama Pengembali' : 'Pemohon'}{' '}
+                                            {isTknoSelfReturn && <span className="text-error">*</span>}
+                                        </span>
                                     </label>
                                     <CreatableSelect
                                         options={requesterNames.map((n) => ({
@@ -533,12 +559,15 @@ export default function ReturnPage({
 
                                 <div className="form-control">
                                     <label className="label py-1">
-                                        <span className="label-text text-xs font-semibold">Bukti Foto</span>
+                                        <span className="label-text text-xs font-semibold">
+                                            Bukti Foto {isTknoSelfReturn && <span className="text-error">*</span>}
+                                        </span>
                                     </label>
                                     <div className="flex items-center gap-3">
                                         <input
                                             ref={fileInputRef}
                                             type="file"
+                                            required={isTknoSelfReturn}
                                             accept="image/*"
                                             capture="environment"
                                             onChange={handlePhotoChange}
@@ -602,14 +631,16 @@ export default function ReturnPage({
                                                     >
                                                         Kembali
                                                     </button>
-                                                    <button
-                                                        type="button"
-                                                        disabled={data.items.length <= 1}
-                                                        onClick={() => handleRemoveItem(idx)}
-                                                        className="btn btn-xs btn-ghost text-error"
-                                                    >
-                                                        ✕
-                                                    </button>
+                                                    {!isTknoSelfReturn && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={data.items.length <= 1}
+                                                            onClick={() => handleRemoveItem(idx)}
+                                                            className="btn btn-xs btn-ghost text-error"
+                                                        >
+                                                            ✕
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </div>
 

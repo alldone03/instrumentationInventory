@@ -177,6 +177,18 @@ export default function Index({
     const isUnreturnedTool = (trx) =>
         trx.status === 'borrowed' || trx.status === 'partially_returned';
 
+    const canSelfReturnSharedTool = (trx) => {
+        if (!isUnreturnedTool(trx) || trx.transaction_type !== 'tool_borrow' || !trx.items || trx.items.length === 0) {
+            return false;
+        }
+        return trx.items.every((tItem) => {
+            const areaName = (tItem.item?.owner_work_area?.name || '').toLowerCase();
+            return areaName.includes('umum') || areaName.includes('shared');
+        });
+    };
+
+    const showHistoryActionColumn = user?.role !== 'tkno' || allHistory.some(canSelfReturnSharedTool);
+
     return (
         <AuthenticatedLayout>
             <Head title="Approval Center & Log Transaksi" />
@@ -522,7 +534,7 @@ export default function Index({
                                                 </th>
                                                 <th>Bukti Foto</th>
                                                 <th>Catatan</th>
-                                                {user?.role !== 'tkno' && (
+                                                {showHistoryActionColumn && (
                                                     <th className="text-center">Action</th>
                                                 )}
                                             </tr>
@@ -622,34 +634,46 @@ export default function Index({
                                                             </p>
                                                         )}
                                                     </td>
-                                                    {user?.role !== 'tkno' && (
+                                                    {showHistoryActionColumn && (
                                                         <td className="text-center whitespace-nowrap">
-                                                            <div className="flex items-center justify-center gap-1.5">
-                                                                {isUnreturnedTool(trx) && (
+                                                            {user?.role !== 'tkno' ? (
+                                                                <div className="flex items-center justify-center gap-1.5">
+                                                                    {isUnreturnedTool(trx) && (
+                                                                        <button
+                                                                            onClick={() => handleOpenReturn(trx)}
+                                                                            className="btn btn-secondary btn-xs text-white font-semibold shadow-sm gap-1"
+                                                                        >
+                                                                            <span>🔄</span>
+                                                                            <span>Kembalikan</span>
+                                                                        </button>
+                                                                    )}
                                                                     <button
                                                                         onClick={() => handleOpenReturn(trx)}
-                                                                        className="btn btn-secondary btn-xs text-white font-semibold shadow-sm gap-1"
+                                                                        className="btn btn-outline btn-xs font-semibold"
                                                                     >
-                                                                        <span>🔄</span>
-                                                                        <span>Kembalikan</span>
+                                                                        Edit
                                                                     </button>
-                                                                )}
+                                                                    {user?.role === 'tkno_admin' && (
+                                                                        <button
+                                                                            onClick={() => handleDeleteTransaction(trx)}
+                                                                            className="btn btn-error btn-xs text-white font-semibold"
+                                                                            title="Hapus Transaksi"
+                                                                        >
+                                                                            🗑️ Hapus
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                            ) : canSelfReturnSharedTool(trx) ? (
                                                                 <button
                                                                     onClick={() => handleOpenReturn(trx)}
-                                                                    className="btn btn-outline btn-xs font-semibold"
+                                                                    className="btn btn-secondary btn-xs text-white font-semibold shadow-sm gap-1"
                                                                 >
-                                                                    Edit
+                                                                    <span>🔄</span>
+                                                                    <span>Kembalikan</span>
                                                                 </button>
-                                                                {user?.role === 'tkno_admin' && (
-                                                                    <button
-                                                                        onClick={() => handleDeleteTransaction(trx)}
-                                                                        className="btn btn-error btn-xs text-white font-semibold"
-                                                                        title="Hapus Transaksi"
-                                                                    >
-                                                                        🗑️ Hapus
-                                                                    </button>
-                                                                )}
-                                                            </div>
+                                                            ) : (
+                                                                <span className="text-[11px] text-base-content/40">-</span>
+                                                            )}
                                                         </td>
                                                     )}
                                                 </tr>
