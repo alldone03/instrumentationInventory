@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 export default function Edit({
     item,
+    returnFilters = {},
     locations = [],
     workAreas = [],
     types = [],
@@ -154,7 +155,13 @@ export default function Edit({
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        post(route('items.update', item.id), {
+        const queryParams = {};
+        Object.entries(returnFilters || {}).forEach(([k, v]) => {
+            if (v !== null && v !== '') {
+                queryParams[`return_${k}`] = v;
+            }
+        });
+        post(route('items.update', { item: item.id, ...queryParams }), {
             forceFormData: true,
         });
     };
@@ -217,7 +224,7 @@ export default function Edit({
                     </div>
 
                     <Link
-                        href={route('items.index')}
+                        href={route('items.index', returnFilters)}
                         className="btn btn-sm btn-outline border-slate-300 text-slate-700 hover:bg-slate-100 hover:text-slate-900 text-xs font-semibold shrink-0"
                     >
                         ← Kembali ke Katalog
@@ -914,7 +921,7 @@ export default function Edit({
 
                         <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
                             <Link
-                                href={route('items.index')}
+                                href={route('items.index', returnFilters)}
                                 className="btn btn-sm btn-ghost text-slate-500"
                             >
                                 Batal

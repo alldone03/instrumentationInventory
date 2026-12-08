@@ -110,8 +110,16 @@ class ItemController extends Controller
             'transactionItems.inventoryTransaction',
         ]);
 
+        $returnFilters = array_filter(
+            $request->only(['search', 'type', 'location_id', 'owner_work_area_id', 'item_category']),
+            fn ($v) => $v !== null && $v !== ''
+        );
+
         return Inertia::render('Items/Edit', array_merge(
-            ['item' => $item],
+            [
+                'item' => $item,
+                'returnFilters' => $returnFilters,
+            ],
             $this->getFormOptions($request->user())
         ));
     }
@@ -319,7 +327,16 @@ class ItemController extends Controller
             }
         });
 
-        return redirect()->route('items.index')->with('success', 'Data barang berhasil diperbarui.');
+        $returnFilters = array_filter(
+            $request->only(['return_search', 'return_type', 'return_location_id', 'return_owner_work_area_id', 'return_item_category']),
+            fn ($v) => $v !== null && $v !== ''
+        );
+        $redirectParams = [];
+        foreach ($returnFilters as $key => $val) {
+            $redirectParams[str_replace('return_', '', $key)] = $val;
+        }
+
+        return redirect()->route('items.index', $redirectParams)->with('success', 'Data barang berhasil diperbarui.');
     }
 
     public function destroy(Request $request, Item $item): RedirectResponse

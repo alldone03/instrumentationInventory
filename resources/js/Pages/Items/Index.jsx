@@ -518,7 +518,7 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                         )}
 
                         {/* SAP Export Button */}
-                        <a
+                        {/* <a
                             href={
                                 selectedItemIds.length > 0
                                     ? `${route('items.export-sap')}?ids=${selectedItemIds.join(',')}`
@@ -542,7 +542,7 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                                     ? `Export SAP (${selectedItemIds.length} Dipilih)`
                                     : 'Export SAP (CSV)'}
                             </span>
-                        </a>
+                        </a> */}
 
                         {/* Add Item Button for TKO and Admin */}
                         {(user?.role === 'tkno_admin' || user?.role === 'tko') && (
@@ -558,7 +558,7 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                         )}
 
                         {/* Cart Page Button */}
-                        <button
+                        {/* <button
                             onClick={goToCheckout}
                             className="btn btn-neutral btn-sm font-semibold gap-2 shadow-sm relative"
                         >
@@ -568,12 +568,12 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                                     {totalCartCount}
                                 </span>
                             )}
-                        </button>
+                        </button> */}
                     </div>
                 </div>
 
-                {/* Sticky Filters, Search & Admin Multi-select Wrapper */}
-                <div className="sticky top-16 z-20 space-y-3 bg-slate-50/95 backdrop-blur-sm py-2">
+                {/* Sticky Filters (Desktop), Search & Admin Multi-select Wrapper */}
+                <div className="md:sticky md:top-16 z-20 space-y-3 bg-slate-50/95 backdrop-blur-sm py-2">
                     {/* Filters & Instant Search Bar */}
                     <div className="bg-base-100 p-4 rounded-2xl border border-base-300 shadow-sm space-y-3">
                         <form onSubmit={handleSearchSubmit}>
@@ -789,7 +789,7 @@ export default function Index({ items, filters = {}, locations = [], workAreas =
                                 item={item}
                                 user={user}
                                 onAddToCart={handleAddToCart}
-                                onEdit={(item) => router.visit(route('items.edit', item.id))}
+                                onEdit={(item) => router.visit(`${route('items.edit', item.id)}${window.location.search || ''}`)}
                                 onDelete={handleDeleteItem}
                                 onStockOpname={(item) => {
                                     setOpnameItem(item);
