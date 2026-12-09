@@ -43,9 +43,11 @@ export default function AuthenticatedLayout({ header, children, cartCount = 0, o
                     {/* Brand / Logo */}
                     <div className="h-16 flex items-center justify-between px-5 border-b border-slate-200">
                         <Link href={route('items.index')} className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center text-white font-black text-lg shadow-sm shadow-blue-500/30">
-                                ⚡
-                            </div>
+                            <img
+                                src="/images/logo.png"
+                                alt="Logo"
+                                className="w-10 h-10 object-contain rounded-lg shrink-0"
+                            />
                             <div className="leading-tight">
                                 <span className="font-extrabold text-sm tracking-tight text-slate-900 block">
                                     INSTRUMENT
@@ -68,8 +70,12 @@ export default function AuthenticatedLayout({ header, children, cartCount = 0, o
                         <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
                             Area Operasional
                         </div>
-                        <div className="font-bold text-xs text-slate-700 truncate">
-                            📍 {user?.work_area?.name || 'Seluruh Area Workshop'}
+                        <div className="font-bold text-xs text-slate-700 truncate flex items-center gap-1.5">
+                            <svg className="w-3.5 h-3.5 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                            </svg>
+                            <span className="truncate">{user?.work_area?.name || 'Seluruh Area Workshop'}</span>
                         </div>
                         <div className="mt-1.5 flex items-center gap-1.5">
                             {getRoleBadge(user?.role)}
@@ -86,7 +92,9 @@ export default function AuthenticatedLayout({ header, children, cartCount = 0, o
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                             }`}
                         >
-                            <span className="text-base">📦</span>
+                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                            </svg>
                             <span>Katalog & Gudang</span>
                         </Link>
 
@@ -98,7 +106,9 @@ export default function AuthenticatedLayout({ header, children, cartCount = 0, o
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                             }`}
                         >
-                            <span className="text-base">📝</span>
+                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                            </svg>
                             <span>Approval & Transaksi</span>
                         </Link>
 
@@ -106,7 +116,9 @@ export default function AuthenticatedLayout({ header, children, cartCount = 0, o
                             href={route('items.export-sap')}
                             className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition"
                         >
-                            <span className="text-base">📊</span>
+                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
                             <span>Export SAP (CSV)</span>
                         </a>
 
@@ -119,7 +131,9 @@ export default function AuthenticatedLayout({ header, children, cartCount = 0, o
                             }`}
                         >
                             <div className="flex items-center gap-3">
-                                <span className="text-base">🛒</span>
+                                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                                </svg>
                                 <span>Keranjang Saya</span>
                             </div>
                             {cartCount > 0 && (
@@ -127,6 +141,20 @@ export default function AuthenticatedLayout({ header, children, cartCount = 0, o
                                     {cartCount}
                                 </span>
                             )}
+                        </Link>
+
+                        <Link
+                            href={route('calibrations.index')}
+                            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-xs transition ${
+                                route().current('calibrations.*')
+                                    ? 'bg-blue-600 text-white shadow-sm font-semibold'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            }`}
+                        >
+                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                            </svg>
+                            <span>Kalibrasi Sensor</span>
                         </Link>
                     </nav>
                 </div>
@@ -183,8 +211,12 @@ export default function AuthenticatedLayout({ header, children, cartCount = 0, o
                     <div className="flex items-center gap-3">
                         {/* Area pill */}
                         <div className="hidden md:flex items-center gap-2">
-                            <span className="badge badge-outline badge-sm text-xs border-slate-300 font-medium text-slate-600">
-                                📍 {user?.work_area?.name || 'All Areas'}
+                            <span className="badge badge-outline badge-sm text-xs border-slate-300 font-medium text-slate-600 gap-1">
+                                <svg className="w-3 h-3 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                                <span>{user?.work_area?.name || 'All Areas'}</span>
                             </span>
                             {getRoleBadge(user?.role)}
                         </div>
@@ -195,7 +227,9 @@ export default function AuthenticatedLayout({ header, children, cartCount = 0, o
                                 onClick={onOpenCart}
                                 className="btn btn-sm btn-ghost gap-2 text-slate-700 hover:bg-slate-100 relative"
                             >
-                                <span className="text-base">🛒</span>
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                                </svg>
                                 <span className="hidden sm:inline text-xs font-semibold">Keranjang</span>
                                 {cartCount > 0 && (
                                     <span className="badge badge-primary badge-sm font-bold text-white">

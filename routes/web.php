@@ -5,6 +5,7 @@ use App\Http\Controllers\ItemController;
 use App\Http\Controllers\ItemImageController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SensorCalibrationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -47,6 +48,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/transactions/{transaction}/return', [InventoryTransactionController::class, 'editReturn'])->name('transactions.return.edit');
     Route::post('/transactions/{transaction}/return_data', [InventoryTransactionController::class, 'returnToolData'])->name('transactions.return_data');
     Route::delete('/transactions/{transaction}', [InventoryTransactionController::class, 'destroy'])->name('transactions.destroy');
+
+    // Kalibrasi Sensor
+    Route::get('/calibrations', [SensorCalibrationController::class, 'index'])->name('calibrations.index');
+    Route::get('/calibrations/create', [SensorCalibrationController::class, 'create'])->name('calibrations.create');
+    Route::post('/calibrations', [SensorCalibrationController::class, 'store'])->name('calibrations.store');
+    Route::get('/calibrations/{calibration}', [SensorCalibrationController::class, 'show'])->name('calibrations.show');
+    Route::get('/calibrations/{calibration}/edit', [SensorCalibrationController::class, 'edit'])->name('calibrations.edit');
+    Route::put('/calibrations/{calibration}', [SensorCalibrationController::class, 'update'])->name('calibrations.update');
+    Route::post('/calibrations/{calibration}/approve', [SensorCalibrationController::class, 'approve'])->name('calibrations.approve');
+    Route::delete('/calibrations/{calibration}', [SensorCalibrationController::class, 'destroy'])->name('calibrations.destroy');
 
     // Breeze Profile
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

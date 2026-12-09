@@ -60,7 +60,7 @@ export default function Create({
         sap_description: '',
         item_category: history.item_category ?? 'consumable_part',
         type: history.type ?? (types[0] || 'Control Valve'),
-        unit: history.unit ?? 'Pieces (PCS)',
+        unit: history.unit ?? 'Eaches (EA)',
         no_po: '',
         po_numbers: [{ number: '', date: '' }],
         sap_classification: history.sap_classification ?? '',
