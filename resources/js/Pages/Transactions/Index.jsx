@@ -210,13 +210,22 @@ export default function Index({
 
                     <div className="flex items-center gap-2 flex-wrap">
                         {borrowedCount > 0 && (
-                            <span className="badge badge-info text-white text-xs py-3 px-3 font-semibold">
-                                🔧 {borrowedCount} Alat Sedang Dipinjam
+                            <span className="badge badge-info text-white text-xs py-3 px-3 font-semibold gap-1.5">
+                                <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                                <span>{borrowedCount} Alat Sedang Dipinjam</span>
                             </span>
                         )}
                         {user?.work_area && (
-                            <span className="badge badge-outline text-xs py-3 px-3">
-                                📍 Area Kerja Anda: <b className="ml-1 text-primary">{user.work_area.name}</b>
+                            <span className="badge badge-outline text-xs py-3 px-3 gap-1">
+                                <svg className="w-3.5 h-3.5 text-primary shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                                <span>Area Kerja Anda:</span>
+                                <b className="text-primary">{user.work_area.name}</b>
                             </span>
                         )}
                     </div>
@@ -258,11 +267,11 @@ export default function Index({
                                 className="select select-bordered select-sm text-xs"
                             >
                                 <option value="">Semua Status</option>
-                                <option value="borrowed">🔧 Sedang Dipinjam</option>
-                                <option value="partially_returned">⏳ Dikembalikan Sebagian</option>
-                                <option value="returned">✓ Dikembalikan</option>
-                                <option value="completed">📦 Selesai (Material)</option>
-                                <option value="rejected">✕ Ditolak</option>
+                                <option value="borrowed">Sedang Dipinjam</option>
+                                <option value="partially_returned">Dikembalikan Sebagian</option>
+                                <option value="returned">Dikembalikan</option>
+                                <option value="completed">Selesai (Material)</option>
+                                <option value="rejected">Ditolak</option>
                             </select>
                         )}
 
@@ -302,28 +311,34 @@ export default function Index({
                     </form>
                 </div>
 
-                {/* Tabs (2 Tabs: Pending Approvals & Unified Log Transaksi) */}
+                {/* Tabs (Pending Approvals, Unified Log Transaksi & Log Keluar Masuk) */}
                 <div className="tabs tabs-boxed bg-base-100 p-1.5 rounded-xl border border-base-300 shadow-sm flex flex-wrap gap-1">
                     <button
                         onClick={() => setActiveTab('pending')}
-                        className={`tab flex-1 font-bold text-xs py-3 transition ${activeTab === 'pending' ? 'tab-active !bg-warning !text-neutral-900 shadow-sm' : ''
+                        className={`tab flex-1 font-bold text-xs py-3 transition gap-1.5 ${activeTab === 'pending' ? 'tab-active !bg-warning !text-neutral-900 shadow-sm' : ''
                             }`}
                     >
-                        ⏳ Menunggu Persetujuan
+                        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <span>Menunggu Persetujuan</span>
                         {pendingTransactions.length > 0 && (
-                            <span className="badge badge-error text-white badge-xs ml-2 font-mono">
+                            <span className="badge badge-error text-white badge-xs ml-1 font-mono">
                                 {pendingTransactions.length}
                             </span>
                         )}
                     </button>
                     <button
                         onClick={() => setActiveTab('history')}
-                        className={`tab flex-1 font-bold text-xs py-3 transition ${activeTab === 'history' ? 'tab-active !bg-primary !text-white shadow-sm' : ''
+                        className={`tab flex-1 font-bold text-xs py-3 transition gap-1.5 ${activeTab === 'history' ? 'tab-active !bg-primary !text-white shadow-sm' : ''
                             }`}
                     >
-                        📜 Log Transaksi & Alat Lapangan ({historyTransactions.total || historyTransactions.data.length})
+                        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                        </svg>
+                        <span>Log Transaksi &amp; Alat Lapangan ({historyTransactions.total || historyTransactions.data.length})</span>
                         {borrowedCount > 0 && (
-                            <span className="badge badge-info text-white badge-xs ml-2 font-mono">
+                            <span className="badge badge-info text-white badge-xs ml-1 font-mono">
                                 {borrowedCount} Dipinjam
                             </span>
                         )}
@@ -331,10 +346,13 @@ export default function Index({
 
                     <button
                         onClick={() => setActiveTab('stock_logs')}
-                        className={`tab flex-1 font-bold text-xs py-3 transition ${activeTab === 'stock_logs' ? 'tab-active !bg-emerald-600 !text-white shadow-sm' : ''
+                        className={`tab flex-1 font-bold text-xs py-3 transition gap-1.5 ${activeTab === 'stock_logs' ? 'tab-active !bg-emerald-600 !text-white shadow-sm' : ''
                             }`}
                     >
-                        📦 Log Keluar Masuk Barang ({stockLogs.length})
+                        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                        </svg>
+                        <span>Log Keluar Masuk Barang ({stockLogs.length})</span>
                     </button>
                 </div>
 
@@ -643,7 +661,9 @@ export default function Index({
                                                                             onClick={() => handleOpenReturn(trx)}
                                                                             className="btn btn-secondary btn-xs text-white font-semibold shadow-sm gap-1"
                                                                         >
-                                                                            <span>🔄</span>
+                                                                            <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                                            </svg>
                                                                             <span>Kembalikan</span>
                                                                         </button>
                                                                     )}
@@ -656,10 +676,13 @@ export default function Index({
                                                                     {user?.role === 'tkno_admin' && (
                                                                         <button
                                                                             onClick={() => handleDeleteTransaction(trx)}
-                                                                            className="btn btn-error btn-xs text-white font-semibold"
+                                                                            className="btn btn-error btn-xs text-white font-semibold gap-1"
                                                                             title="Hapus Transaksi"
                                                                         >
-                                                                            🗑️ Hapus
+                                                                            <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                                            </svg>
+                                                                            <span>Hapus</span>
                                                                         </button>
                                                                     )}
                                                                 </div>
@@ -668,7 +691,9 @@ export default function Index({
                                                                     onClick={() => handleOpenReturn(trx)}
                                                                     className="btn btn-secondary btn-xs text-white font-semibold shadow-sm gap-1"
                                                                 >
-                                                                    <span>🔄</span>
+                                                                    <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                                    </svg>
                                                                     <span>Kembalikan</span>
                                                                 </button>
                                                             ) : (
@@ -702,7 +727,9 @@ export default function Index({
                             </>
                         ) : (
                             <div className="p-12 text-center text-base-content/50">
-                                <span className="text-4xl block mb-2">📜</span>
+                                <svg className="w-10 h-10 mx-auto mb-2 text-base-content/30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                                </svg>
                                 <h4 className="font-bold text-sm">Belum ada riwayat transaksi</h4>
                             </div>
                         )}
@@ -802,9 +829,13 @@ export default function Index({
                                                                     title: `${log.item_name} (${log.direction})`,
                                                                 })
                                                             }
-                                                            className="btn btn-xs btn-outline btn-primary"
+                                                            className="btn btn-xs btn-outline btn-primary gap-1"
                                                         >
-                                                            📷 Lihat Foto
+                                                            <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                            </svg>
+                                                            <span>Lihat Foto</span>
                                                         </button>
                                                     ) : (
                                                         <span className="text-[11px] text-base-content/40">-</span>
@@ -817,7 +848,9 @@ export default function Index({
                             </div>
                         ) : (
                             <div className="p-12 text-center text-base-content/50">
-                                <span className="text-4xl block mb-2">📦</span>
+                                <svg className="w-10 h-10 mx-auto mb-2 text-base-content/30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                                </svg>
                                 <h4 className="font-bold text-sm">Belum ada log keluar masuk barang</h4>
                             </div>
                         )}

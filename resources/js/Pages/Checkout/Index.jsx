@@ -215,8 +215,10 @@ export default function CheckoutIndex({ requesterNames = [], purposeNotes = [] }
                 {/* Page Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
                     <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl shrink-0">
-                            🛒
+                        <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                            </svg>
                         </div>
                         <div>
                             <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">
@@ -238,7 +240,9 @@ export default function CheckoutIndex({ requesterNames = [], purposeNotes = [] }
 
                 {cartItems.length === 0 ? (
                     <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-sm">
-                        <span className="text-5xl block mb-3">📦</span>
+                        <svg className="w-12 h-12 mx-auto mb-3 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                        </svg>
                         <h3 className="font-bold text-base text-slate-800">
                             Keranjang Anda masih kosong
                         </h3>
@@ -259,17 +263,26 @@ export default function CheckoutIndex({ requesterNames = [], purposeNotes = [] }
                             {/* Compact Status Strip */}
                             <div className="flex flex-wrap items-center gap-2">
                                 {hasTools && hasMaterials && (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                        ⚡ Pisah 2 Log (Tool & Material)
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                        <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                                        </svg>
+                                        <span>Pisah 2 Log (Tool & Material)</span>
                                     </span>
                                 )}
                                 {requiresApproval ? (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                                        ⚠️ Perlu Approval TKO Area
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                                        <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                        </svg>
+                                        <span>Perlu Approval TKO Area</span>
                                     </span>
                                 ) : (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                        ✅ Auto-Approved
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                        <span>Auto-Approved</span>
                                     </span>
                                 )}
                             </div>
@@ -291,7 +304,13 @@ export default function CheckoutIndex({ requesterNames = [], purposeNotes = [] }
                                 {toolItems.length > 0 && (
                                     <div className="space-y-2">
                                         <div className="flex items-center justify-between text-xs font-semibold text-purple-800 px-1">
-                                            <span>🔧 Peminjaman Alat ({toolItems.length})</span>
+                                            <span className="inline-flex items-center gap-1.5">
+                                                <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                </svg>
+                                                <span>Peminjaman Alat ({toolItems.length})</span>
+                                            </span>
                                             <span className="text-[11px] text-purple-600 font-normal">
                                                 Wajib Kembali
                                             </span>
@@ -303,7 +322,12 @@ export default function CheckoutIndex({ requesterNames = [], purposeNotes = [] }
                                 {materialItems.length > 0 && (
                                     <div className="space-y-2">
                                         <div className="flex items-center justify-between text-xs font-semibold text-blue-800 px-1">
-                                            <span>📦 Pengambilan Material ({materialItems.length})</span>
+                                            <span className="inline-flex items-center gap-1.5">
+                                                <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                                                </svg>
+                                                <span>Pengambilan Material ({materialItems.length})</span>
+                                            </span>
                                             <span className="text-[11px] text-blue-600 font-normal">
                                                 Habis Pakai
                                             </span>
@@ -426,11 +450,11 @@ export default function CheckoutIndex({ requesterNames = [], purposeNotes = [] }
                                     {processing ? (
                                         <span className="loading loading-spinner loading-xs"></span>
                                     ) : hasTools && hasMaterials ? (
-                                        'Proses Checkout (2 Log) 🚀'
+                                        'Proses Checkout (2 Log)'
                                     ) : hasTools ? (
-                                        'Pinjam Alat 🔧'
+                                        'Pinjam Alat'
                                     ) : (
-                                        'Ambil Material 📦'
+                                        'Ambil Material'
                                     )}
                                 </button>
                             </div>
