@@ -9,3 +9,41 @@
         line-height: 2rem;
     }
 }
+
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 0;
+    }
+
+    html,
+    body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    aside,
+    header,
+    footer,
+    .no-print {
+        display: none !important;
+    }
+
+    .calibration-print-sheet {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 8mm !important;
+        box-sizing: border-box !important;
+        break-inside: avoid;
+    }
+
+    .calibration-print-sheet table th,
+    .calibration-print-sheet table td {
+        padding: 2px 4px !important;
+        line-height: 1.2 !important;
+    }
+}

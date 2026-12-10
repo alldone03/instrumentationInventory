@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CalibrationPersonnel;
 use App\Models\SensorCalibration;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,7 +29,8 @@ class SensorCalibrationController extends Controller
                     ->orWhere('instrument_name', 'like', "%{$search}%")
                     ->orWhere('document_number', 'like', "%{$search}%")
                     ->orWhere('location', 'like', "%{$search}%")
-                    ->orWhere('calibrator_name', 'like', "%{$search}%");
+                    ->orWhere('calibrator_name', 'like', "%{$search}%")
+                    ->orWhere('approver_name', 'like', "%{$search}%");
             });
         }
 
@@ -46,29 +51,44 @@ class SensorCalibrationController extends Controller
 
     public function create(): Response
     {
-        return Inertia::render('Calibrations/Create');
+        return Inertia::render('Calibrations/Create', $this->getFormSuggestions());
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $validated = $this->validateCalibration($request);
-        $validated['user_id'] = $request->user()->id;
-        $validated['approval_status'] = 'pending';
+        $validated = $this->validateCalibration($request, true);
+        $uutPhoto = $request->file('uut_photo');
+        unset($validated['uut_photo'], $validated['remove_uut_photo']);
 
-        $calibration = SensorCalibration::create($validated);
+        $calibration = DB::transaction(function () use ($request, $validated, $uutPhoto) {
+            $validated['user_id'] = $request->user()->id;
+            $validated['document_number'] = $this->generateDocumentNumber();
+            $validated['instrument_name'] = $validated['instrument_name'] ?? $validated['tag_number'];
+            $validated['approval_status'] = 'pending';
+
+            if ($uutPhoto) {
+                $validated['uut_photo_path'] = $uutPhoto->store('calibrations', 'public');
+            }
+
+            $this->syncPersonnel('calibrator', $validated['calibrator_name'] ?? null, $validated['calibrator_position'] ?? null);
+            $this->syncPersonnel('supervisor', $validated['approver_name'] ?? null, $validated['approver_position'] ?? null);
+
+            return SensorCalibration::create($validated);
+        });
 
         return redirect()
             ->route('calibrations.show', $calibration->id)
-            ->with('success', "Lembar kalibrasi {$calibration->tag_number} berhasil disimpan dan menunggu persetujuan.");
+            ->with('success', "Lembar kalibrasi {$calibration->document_number} ({$calibration->tag_number}) berhasil disimpan.");
     }
 
     public function show(SensorCalibration $calibration): Response
     {
         $calibration->load(['user', 'approver']);
 
-        return Inertia::render('Calibrations/Show', [
-            'calibration' => $calibration,
-        ]);
+        return Inertia::render('Calibrations/Show', array_merge(
+            ['calibration' => $calibration],
+            $this->getFormSuggestions()
+        ));
     }
 
     public function edit(Request $request, SensorCalibration $calibration): Response
@@ -77,9 +97,10 @@ class SensorCalibrationController extends Controller
             abort(403, 'Hanya Admin / Supervisor yang dapat mengedit data kalibrasi.');
         }
 
-        return Inertia::render('Calibrations/Edit', [
-            'calibration' => $calibration,
-        ]);
+        return Inertia::render('Calibrations/Edit', array_merge(
+            ['calibration' => $calibration],
+            $this->getFormSuggestions()
+        ));
     }
 
     public function update(Request $request, SensorCalibration $calibration): RedirectResponse
@@ -88,7 +109,31 @@ class SensorCalibrationController extends Controller
             abort(403, 'Hanya Admin / Supervisor yang dapat mengedit data kalibrasi.');
         }
 
-        $validated = $this->validateCalibration($request);
+        $validated = $this->validateCalibration($request, false);
+        $uutPhoto = $request->file('uut_photo');
+        $removePhoto = $request->boolean('remove_uut_photo');
+        unset($validated['uut_photo'], $validated['remove_uut_photo']);
+
+        // Jangan timpa document_number otomatis jika kosong
+        if (empty($validated['document_number'])) {
+            unset($validated['document_number']);
+        }
+        $validated['instrument_name'] = $validated['instrument_name'] ?? $validated['tag_number'];
+
+        if ($removePhoto && $calibration->uut_photo_path) {
+            Storage::disk('public')->delete($calibration->uut_photo_path);
+            $validated['uut_photo_path'] = null;
+        }
+        if ($uutPhoto) {
+            if ($calibration->uut_photo_path) {
+                Storage::disk('public')->delete($calibration->uut_photo_path);
+            }
+            $validated['uut_photo_path'] = $uutPhoto->store('calibrations', 'public');
+        }
+
+        $this->syncPersonnel('calibrator', $validated['calibrator_name'] ?? null, $validated['calibrator_position'] ?? null);
+        $this->syncPersonnel('supervisor', $validated['approver_name'] ?? null, $validated['approver_position'] ?? null);
+
         $calibration->update($validated);
 
         return redirect()
@@ -105,19 +150,25 @@ class SensorCalibrationController extends Controller
 
         $validated = $request->validate([
             'action' => ['required', 'in:approve,reject'],
-            'approver_name' => ['nullable', 'string', 'max:255'],
+            'approver_name' => ['required', 'string', 'max:255'],
             'approver_position' => ['nullable', 'string', 'max:255'],
             'approver_date' => ['nullable', 'date'],
+            'approver_signature' => ['nullable', 'string'],
             'rejection_reason' => ['required_if:action,reject', 'nullable', 'string', 'min:3'],
+        ], [
+            'approver_name.required' => 'Nama Supervisor / Engineer wajib diisi.',
         ]);
+
+        $this->syncPersonnel('supervisor', $validated['approver_name'], $validated['approver_position'] ?? null);
 
         if ($validated['action'] === 'approve') {
             $calibration->update([
                 'approval_status' => 'approved',
                 'approved_by' => $user->id,
-                'approver_name' => $validated['approver_name'] ?: $user->name,
+                'approver_name' => $validated['approver_name'],
                 'approver_position' => $validated['approver_position'] ?: strtoupper($user->role),
                 'approver_date' => $validated['approver_date'] ?: now()->toDateString(),
+                'approver_signature' => $validated['approver_signature'] ?: $calibration->approver_signature,
                 'rejection_reason' => null,
             ]);
 
@@ -127,13 +178,37 @@ class SensorCalibrationController extends Controller
         $calibration->update([
             'approval_status' => 'rejected',
             'approved_by' => $user->id,
-            'approver_name' => $validated['approver_name'] ?: $user->name,
+            'approver_name' => $validated['approver_name'],
             'approver_position' => $validated['approver_position'] ?: strtoupper($user->role),
             'approver_date' => $validated['approver_date'] ?: now()->toDateString(),
+            'approver_signature' => $validated['approver_signature'] ?: $calibration->approver_signature,
             'rejection_reason' => $validated['rejection_reason'],
         ]);
 
         return redirect()->back()->with('success', "Kalibrasi {$calibration->tag_number} ditolak.");
+    }
+
+    public function storePersonnel(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'role_type' => ['required', 'in:calibrator,supervisor'],
+            'name' => ['required', 'string', 'max:255'],
+            'position' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $personnel = CalibrationPersonnel::updateOrCreate(
+            [
+                'role_type' => $validated['role_type'],
+                'name' => trim($validated['name']),
+            ],
+            [
+                'position' => trim((string) ($validated['position'] ?? '')) ?: null,
+            ]
+        );
+
+        return response()->json([
+            'personnel' => $personnel,
+        ]);
     }
 
     public function destroy(Request $request, SensorCalibration $calibration): RedirectResponse
@@ -142,32 +217,140 @@ class SensorCalibrationController extends Controller
             abort(403, 'Hanya TKNO Admin yang dapat menghapus data kalibrasi.');
         }
 
+        if ($calibration->uut_photo_path) {
+            Storage::disk('public')->delete($calibration->uut_photo_path);
+        }
+
         $tag = $calibration->tag_number;
         $calibration->delete();
 
         return redirect()->route('calibrations.index')->with('success', "Data kalibrasi {$tag} berhasil dihapus.");
     }
 
-    private function validateCalibration(Request $request): array
+    private function generateDocumentNumber(): string
+    {
+        $datePrefix = date('Ymd');
+        $prefix = "CAL-INS2-{$datePrefix}-";
+
+        $latest = SensorCalibration::where('document_number', 'like', "{$prefix}%")
+            ->lockForUpdate()
+            ->orderByDesc('document_number')
+            ->value('document_number');
+
+        $next = 1;
+        if ($latest && preg_match('/-(\d+)$/', $latest, $m)) {
+            $next = ((int) $m[1]) + 1;
+        }
+
+        do {
+            $code = sprintf('%s%04d', $prefix, $next);
+            $next++;
+        } while (SensorCalibration::where('document_number', $code)->exists());
+
+        return $code;
+    }
+
+    private function syncPersonnel(string $roleType, ?string $name, ?string $position = null): void
+    {
+        $cleanName = trim((string) $name);
+        if ($cleanName === '') {
+            return;
+        }
+
+        $cleanPos = trim((string) $position);
+        $existing = CalibrationPersonnel::where('role_type', $roleType)
+            ->where('name', $cleanName)
+            ->first();
+
+        if ($existing) {
+            if ($cleanPos !== '' && $existing->position !== $cleanPos) {
+                $existing->update(['position' => $cleanPos]);
+            }
+        } else {
+            CalibrationPersonnel::create([
+                'role_type' => $roleType,
+                'name' => $cleanName,
+                'position' => $cleanPos !== '' ? $cleanPos : null,
+            ]);
+        }
+    }
+
+    private function getFormSuggestions(): array
+    {
+        $calibrators = CalibrationPersonnel::where('role_type', 'calibrator')
+            ->orderBy('name')
+            ->get(['id', 'name', 'position'])
+            ->toArray();
+
+        $supervisors = CalibrationPersonnel::where('role_type', 'supervisor')
+            ->orderBy('name')
+            ->get(['id', 'name', 'position'])
+            ->toArray();
+
+        $refNames = SensorCalibration::whereNotNull('reference_standards')
+            ->pluck('reference_standards')
+            ->flatMap(function ($list) {
+                if (!is_array($list)) return [];
+                return collect($list)->pluck('name')->filter()->map(fn ($v) => trim((string) $v));
+            })
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        $locations = SensorCalibration::whereNotNull('location')
+            ->where('location', '!=', '')
+            ->distinct()
+            ->orderBy('location')
+            ->pluck('location')
+            ->values()
+            ->all();
+
+        $manufacturers = SensorCalibration::whereNotNull('manufacturer')
+            ->where('manufacturer', '!=', '')
+            ->distinct()
+            ->orderBy('manufacturer')
+            ->pluck('manufacturer')
+            ->values()
+            ->all();
+
+        $models = SensorCalibration::whereNotNull('model_type')
+            ->where('model_type', '!=', '')
+            ->distinct()
+            ->orderBy('model_type')
+            ->pluck('model_type')
+            ->values()
+            ->all();
+
+        return [
+            'calibratorOptions' => $calibrators,
+            'supervisorOptions' => $supervisors,
+            'referenceStandardOptions' => $refNames,
+            'locationOptions' => $locations,
+            'manufacturerOptions' => $manufacturers,
+            'modelOptions' => $models,
+        ];
+    }
+
+    private function validateCalibration(Request $request, bool $isCreate): array
     {
         return $request->validate([
             'document_number' => ['nullable', 'string', 'max:100'],
-            'revision_number' => ['nullable', 'string', 'max:50'],
             'issue_date' => ['nullable', 'date'],
             'tag_number' => ['required', 'string', 'max:100'],
-            'instrument_name' => ['required', 'string', 'max:255'],
+            'instrument_name' => ['nullable', 'string', 'max:255'],
             'location' => ['nullable', 'string', 'max:255'],
             'lrv' => ['nullable', 'string', 'max:50'],
             'urv' => ['nullable', 'string', 'max:50'],
             'range_unit' => ['nullable', 'string', 'max:50'],
             'manufacturer' => ['nullable', 'string', 'max:150'],
             'model_type' => ['nullable', 'string', 'max:150'],
-            'serial_number' => ['nullable', 'string', 'max:150'],
             'output_signal' => ['nullable', 'string', 'max:100'],
             'calibration_date' => ['nullable', 'date'],
-            'due_date' => ['nullable', 'date'],
             'tolerance_percent' => ['nullable', 'numeric', 'min:0'],
-            'ambient_condition' => ['nullable', 'string', 'max:150'],
+            'uut_photo' => ['nullable', 'file', 'image', 'max:5120'],
+            'remove_uut_photo' => ['nullable', 'boolean'],
             'reference_standards' => ['nullable', 'array'],
             'test_points' => ['nullable', 'array'],
             'max_error_as_found' => ['nullable', 'numeric'],
@@ -177,9 +360,18 @@ class SensorCalibrationController extends Controller
             'suitability_status' => ['nullable', 'string', 'max:100'],
             'adjustment_notes' => ['nullable', 'string'],
             'recommendation_notes' => ['nullable', 'string'],
-            'calibrator_name' => ['nullable', 'string', 'max:255'],
+            'calibrator_name' => ['required', 'string', 'max:255'],
             'calibrator_position' => ['nullable', 'string', 'max:255'],
             'calibrator_date' => ['nullable', 'date'],
+            'calibrator_signature' => [$isCreate ? 'required' : 'nullable', 'string'],
+            'approver_name' => ['nullable', 'string', 'max:255'],
+            'approver_position' => ['nullable', 'string', 'max:255'],
+            'approver_date' => ['nullable', 'date'],
+            'approver_signature' => ['nullable', 'string'],
+        ], [
+            'tag_number.required' => 'Tag Number wajib diisi.',
+            'calibrator_name.required' => 'Nama Calibrator / Technician wajib diisi.',
+            'calibrator_signature.required' => 'Tanda tangan digital Calibrator wajib ditandatangani.',
         ]);
     }
 }

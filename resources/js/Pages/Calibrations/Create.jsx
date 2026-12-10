@@ -2,7 +2,14 @@ import CalibrationForm from '@/Components/Calibrations/CalibrationForm';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, usePage } from '@inertiajs/react';
 
-export default function Create() {
+export default function Create({
+    calibratorOptions = [],
+    supervisorOptions = [],
+    referenceStandardOptions = [],
+    locationOptions = [],
+    manufacturerOptions = [],
+    modelOptions = [],
+}) {
     const { auth } = usePage().props;
 
     return (
@@ -19,7 +26,7 @@ export default function Create() {
                             Tambah Data Kalibrasi Sensor
                         </h1>
                         <p className="text-xs text-slate-500 mt-0.5">
-                            Lengkapi identitas UUT, peralatan standar, dan data pengujian As Found / As Left.
+                            Lengkapi identitas UUT, peralatan standar, hasil pengujian As Found / As Left, dan tanda tangan digital.
                         </p>
                     </div>
                     <Link
@@ -30,7 +37,16 @@ export default function Create() {
                     </Link>
                 </div>
 
-                <CalibrationForm user={auth.user} enableDraft={true} />
+                <CalibrationForm
+                    user={auth.user}
+                    enableDraft={true}
+                    calibratorOptions={calibratorOptions}
+                    supervisorOptions={supervisorOptions}
+                    referenceStandardOptions={referenceStandardOptions}
+                    locationOptions={locationOptions}
+                    manufacturerOptions={manufacturerOptions}
+                    modelOptions={modelOptions}
+                />
             </div>
         </AuthenticatedLayout>
     );

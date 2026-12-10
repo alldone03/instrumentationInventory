@@ -1,14 +1,14 @@
+import CameraCapture from '@/Components/CameraCapture';
+import CreatableSelect from '@/Components/CreatableSelect';
+import SignaturePad from '@/Components/SignaturePad';
 import CalibrationChart from './CalibrationChart';
 import { Link, useForm } from '@inertiajs/react';
+import axios from 'axios';
 import { useEffect, useState } from 'react';
 
-const DRAFT_STORAGE_KEY = 'sensor_calibration_draft_v1';
+const DRAFT_STORAGE_KEY = 'sensor_calibration_draft_v2';
 
-const DEFAULT_REFERENCE_STANDARDS = [
-    { name: '', brand_model: '', serial_number: '', certificate_number: '', expiry_date: '' },
-    { name: '', brand_model: '', serial_number: '', certificate_number: '', expiry_date: '' },
-    { name: '', brand_model: '', serial_number: '', certificate_number: '', expiry_date: '' },
-];
+const DEFAULT_REFERENCE_STANDARDS = [{ name: '' }];
 
 const buildDefaultTestPoints = () =>
     [0, 25, 50, 75, 100].map((span) => ({
@@ -28,25 +28,22 @@ const buildDefaultTestPoints = () =>
 
 const buildInitialState = (calibration, defaultCalibratorName = '') => ({
     document_number: calibration?.document_number ?? '',
-    revision_number: calibration?.revision_number ?? '00',
     issue_date: calibration?.issue_date ?? new Date().toISOString().slice(0, 10),
     tag_number: calibration?.tag_number ?? '',
-    instrument_name: calibration?.instrument_name ?? '',
     location: calibration?.location ?? '',
     lrv: calibration?.lrv ?? '0',
     urv: calibration?.urv ?? '10',
     range_unit: calibration?.range_unit ?? 'bar',
     manufacturer: calibration?.manufacturer ?? '',
     model_type: calibration?.model_type ?? '',
-    serial_number: calibration?.serial_number ?? '',
     output_signal: calibration?.output_signal ?? '4-20 mA',
     calibration_date: calibration?.calibration_date ?? new Date().toISOString().slice(0, 10),
-    due_date: calibration?.due_date ?? '',
     tolerance_percent: calibration?.tolerance_percent ?? 0.5,
-    ambient_condition: calibration?.ambient_condition ?? '27°C / 65% RH',
+    uut_photo: null,
+    remove_uut_photo: false,
     reference_standards:
         Array.isArray(calibration?.reference_standards) && calibration.reference_standards.length > 0
-            ? calibration.reference_standards
+            ? calibration.reference_standards.map((r) => ({ name: r?.name ?? '' }))
             : DEFAULT_REFERENCE_STANDARDS,
     test_points:
         Array.isArray(calibration?.test_points) && calibration.test_points.length > 0
@@ -62,16 +59,44 @@ const buildInitialState = (calibration, defaultCalibratorName = '') => ({
     calibrator_name: calibration?.calibrator_name ?? defaultCalibratorName,
     calibrator_position: calibration?.calibrator_position ?? 'Instrument Technician',
     calibrator_date: calibration?.calibrator_date ?? new Date().toISOString().slice(0, 10),
+    calibrator_signature: calibration?.calibrator_signature ?? '',
+    approver_name: calibration?.approver_name ?? '',
+    approver_position: calibration?.approver_position ?? 'Supervisor / Engineer',
+    approver_date: calibration?.approver_date ?? new Date().toISOString().slice(0, 10),
+    approver_signature: calibration?.approver_signature ?? '',
 });
+
+const toSelectOptions = (list = []) =>
+    list.map((v) =>
+        typeof v === 'string'
+            ? { value: v, label: v }
+            : { value: v.name, label: v.name, position: v.position || '' }
+    );
 
 export default function CalibrationForm({
     calibration = null,
     user = null,
     isEdit = false,
     enableDraft = false,
+    calibratorOptions = [],
+    supervisorOptions = [],
+    referenceStandardOptions = [],
+    locationOptions = [],
+    manufacturerOptions = [],
+    modelOptions = [],
 }) {
     const [lastDraftSavedAt, setLastDraftSavedAt] = useState(null);
     const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
+    const [uutPhotoPreview, setUutPhotoPreview] = useState(calibration?.uut_photo_url || null);
+    const [clientError, setClientError] = useState('');
+
+    // Dynamic creatable option lists
+    const [calibratorList, setCalibratorList] = useState(() => toSelectOptions(calibratorOptions));
+    const [supervisorList, setSupervisorList] = useState(() => toSelectOptions(supervisorOptions));
+    const [refStdList, setRefStdList] = useState(() => toSelectOptions(referenceStandardOptions));
+    const [locList, setLocList] = useState(() => toSelectOptions(locationOptions));
+    const [mfgList, setMfgList] = useState(() => toSelectOptions(manufacturerOptions));
+    const [mdlList, setMdlList] = useState(() => toSelectOptions(modelOptions));
 
     const getInitialData = () => {
         if (!isEdit && enableDraft) {
@@ -80,7 +105,7 @@ export default function CalibrationForm({
                 if (raw) {
                     const parsed = JSON.parse(raw);
                     if (parsed && typeof parsed === 'object') {
-                        return { ...buildInitialState(null, user?.name || ''), ...parsed };
+                        return { ...buildInitialState(null, user?.name || ''), ...parsed, uut_photo: null };
                     }
                 }
             } catch (e) {
@@ -90,7 +115,7 @@ export default function CalibrationForm({
         return buildInitialState(calibration, user?.name || '');
     };
 
-    const { data, setData, post, put, processing, errors } = useForm(getInitialData());
+    const { data, setData, post, processing, errors } = useForm(getInitialData());
 
     useEffect(() => {
         if (!isEdit && enableDraft) {
@@ -103,18 +128,33 @@ export default function CalibrationForm({
         }
     }, []);
 
-    // Auto-save draft ke localStorage setiap ada perubahan
+    // Auto-save draft ke localStorage (exclude File uut_photo)
     useEffect(() => {
         if (!enableDraft || isEdit) return;
         try {
-            localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(data));
+            const { uut_photo, ...serializable } = data;
+            localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(serializable));
             setLastDraftSavedAt(
-                new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+                new Date().toLocaleTimeString('id-ID', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                })
             );
         } catch (e) {
             console.error('Failed to save calibration draft', e);
         }
     }, [data, enableDraft, isEdit]);
+
+    const persistPersonnelOption = (roleType, name, position = '') => {
+        axios
+            .post(route('calibrations.personnel.store'), {
+                role_type: roleType,
+                name,
+                position,
+            })
+            .catch((err) => console.error('Failed to save personnel', err));
+    };
 
     const recomputeMetrics = (nextPoints, nextTolerance, nextLrv, nextUrv) => {
         const tol = parseFloat(nextTolerance) || 0.5;
@@ -198,7 +238,6 @@ export default function CalibrationForm({
         const nextUrv = field === 'urv' ? value : data.urv;
         const nextTol = field === 'tolerance_percent' ? value : data.tolerance_percent;
 
-        // Refresh auto input_standard jika range berubah
         const lrvNum = parseFloat(nextLrv);
         const urvNum = parseFloat(nextUrv);
         const resetInputs =
@@ -221,7 +260,7 @@ export default function CalibrationForm({
     };
 
     const handleAddTestPoint = () => {
-        const updated = [
+        setData('test_points', [
             ...data.test_points,
             {
                 span_percent: 50,
@@ -237,13 +276,12 @@ export default function CalibrationForm({
                 as_left_error: '',
                 as_left_status: '',
             },
-        ];
-        setData('test_points', updated);
+        ]);
     };
 
-    const handleReferenceChange = (index, field, value) => {
+    const handleReferenceNameChange = (index, nameValue) => {
         const updated = data.reference_standards.map((refItem, idx) =>
-            idx === index ? { ...refItem, [field]: value } : refItem
+            idx === index ? { ...refItem, name: nameValue } : refItem
         );
         setData('reference_standards', updated);
     };
@@ -252,16 +290,31 @@ export default function CalibrationForm({
         if (confirm('Hapus draft tersimpan di browser dan reset form?')) {
             localStorage.removeItem(DRAFT_STORAGE_KEY);
             setHasRestoredDraft(false);
+            setUutPhotoPreview(null);
             setData(buildInitialState(null, user?.name || ''));
         }
     };
 
     const handleSubmit = (e) => {
         e.preventDefault();
+        setClientError('');
+
+        if (!data.calibrator_name || !data.calibrator_name.trim()) {
+            setClientError('Nama Calibrator / Technician wajib dipilih atau diisi.');
+            return;
+        }
+        if (!isEdit && !data.calibrator_signature) {
+            setClientError('Tanda tangan digital Calibrator wajib ditandatangani terlebih dahulu.');
+            return;
+        }
+
         if (isEdit) {
-            put(route('calibrations.update', calibration.id));
+            post(route('calibrations.update', calibration.id), {
+                forceFormData: true,
+            });
         } else {
             post(route('calibrations.store'), {
+                forceFormData: true,
                 onSuccess: () => {
                     localStorage.removeItem(DRAFT_STORAGE_KEY);
                 },
@@ -311,28 +364,16 @@ export default function CalibrationForm({
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            No. Dokumen
+                            No. Dokumen (Otomatis)
                         </label>
                         <input
                             type="text"
-                            value={data.document_number ?? ''}
-                            onChange={(e) => setData('document_number', e.target.value)}
-                            placeholder="e.g. CAL-INS2-2026-001"
-                            className="input input-bordered input-sm w-full font-mono text-xs"
-                        />
-                    </div>
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            No. Revisi
-                        </label>
-                        <input
-                            type="text"
-                            value={data.revision_number ?? ''}
-                            onChange={(e) => setData('revision_number', e.target.value)}
-                            className="input input-bordered input-sm w-full font-mono text-xs"
+                            readOnly
+                            value={data.document_number || 'Otomatis dibuat saat disimpan'}
+                            className="input input-bordered input-sm w-full font-mono text-xs bg-slate-100 text-slate-600"
                         />
                     </div>
                     <div>
@@ -368,32 +409,24 @@ export default function CalibrationForm({
                             placeholder="e.g. PT-104A"
                             className="input input-bordered input-sm w-full font-mono text-xs"
                         />
-                        {errors.tag_number && <span className="text-error text-xs">{errors.tag_number}</span>}
+                        {errors.tag_number && (
+                            <span className="text-error text-xs">{errors.tag_number}</span>
+                        )}
                     </div>
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Nama Instrumen <span className="text-error">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={data.instrument_name ?? ''}
-                            onChange={(e) => setData('instrument_name', e.target.value)}
-                            placeholder="e.g. Pressure Transmitter"
-                            className="input input-bordered input-sm w-full text-xs"
-                        />
-                        {errors.instrument_name && <span className="text-error text-xs">{errors.instrument_name}</span>}
-                    </div>
+
                     <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
                             Lokasi / Area Pemasangan
                         </label>
-                        <input
-                            type="text"
-                            value={data.location ?? ''}
-                            onChange={(e) => setData('location', e.target.value)}
-                            placeholder="e.g. Phonska 2"
-                            className="input input-bordered input-sm w-full text-xs"
+                        <CreatableSelect
+                            options={locList}
+                            value={data.location ? { value: data.location, label: data.location } : null}
+                            onChange={(opt) => setData('location', opt ? opt.label : '')}
+                            onCreateOption={(newOpt) => {
+                                setLocList((prev) => [...prev, { value: newOpt.label, label: newOpt.label }]);
+                                setData('location', newOpt.label);
+                            }}
+                            placeholder="Pilih atau ketik lokasi..."
                         />
                     </div>
 
@@ -401,35 +434,31 @@ export default function CalibrationForm({
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
                             Pabrikan / Merk
                         </label>
-                        <input
-                            type="text"
-                            value={data.manufacturer ?? ''}
-                            onChange={(e) => setData('manufacturer', e.target.value)}
-                            placeholder="e.g. Rosemount / Yokogawa"
-                            className="input input-bordered input-sm w-full text-xs"
+                        <CreatableSelect
+                            options={mfgList}
+                            value={data.manufacturer ? { value: data.manufacturer, label: data.manufacturer } : null}
+                            onChange={(opt) => setData('manufacturer', opt ? opt.label : '')}
+                            onCreateOption={(newOpt) => {
+                                setMfgList((prev) => [...prev, { value: newOpt.label, label: newOpt.label }]);
+                                setData('manufacturer', newOpt.label);
+                            }}
+                            placeholder="Pilih atau ketik merk..."
                         />
                     </div>
+
                     <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
                             Model / Tipe
                         </label>
-                        <input
-                            type="text"
-                            value={data.model_type ?? ''}
-                            onChange={(e) => setData('model_type', e.target.value)}
-                            placeholder="e.g. 3051CD"
-                            className="input input-bordered input-sm w-full text-xs"
-                        />
-                    </div>
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Nomor Seri (S/N)
-                        </label>
-                        <input
-                            type="text"
-                            value={data.serial_number ?? ''}
-                            onChange={(e) => setData('serial_number', e.target.value)}
-                            className="input input-bordered input-sm w-full font-mono text-xs"
+                        <CreatableSelect
+                            options={mdlList}
+                            value={data.model_type ? { value: data.model_type, label: data.model_type } : null}
+                            onChange={(opt) => setData('model_type', opt ? opt.label : '')}
+                            onCreateOption={(newOpt) => {
+                                setMdlList((prev) => [...prev, { value: newOpt.label, label: newOpt.label }]);
+                                setData('model_type', newOpt.label);
+                            }}
+                            placeholder="Pilih atau ketik model..."
                         />
                     </div>
 
@@ -477,20 +506,6 @@ export default function CalibrationForm({
 
                     <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Toleransi Diizinkan (± %)
-                        </label>
-                        <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={data.tolerance_percent ?? 0.5}
-                            onChange={(e) => handleRangeOrToleranceChange('tolerance_percent', e.target.value)}
-                            className="input input-bordered input-sm w-full font-mono text-xs"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
                             Tanggal Kalibrasi
                         </label>
                         <input
@@ -503,27 +518,36 @@ export default function CalibrationForm({
 
                     <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Tgl. Kalibrasi Ulang (Due)
+                            Toleransi Diizinkan (± %)
                         </label>
                         <input
-                            type="date"
-                            value={data.due_date ?? ''}
-                            onChange={(e) => setData('due_date', e.target.value)}
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={data.tolerance_percent ?? 0.5}
+                            onChange={(e) => handleRangeOrToleranceChange('tolerance_percent', e.target.value)}
                             className="input input-bordered input-sm w-full font-mono text-xs"
                         />
                     </div>
+                </div>
 
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Kondisi Lingkungan (Amb.)
-                        </label>
-                        <input
-                            type="text"
-                            value={data.ambient_condition ?? ''}
-                            onChange={(e) => setData('ambient_condition', e.target.value)}
-                            className="input input-bordered input-sm w-full text-xs"
-                        />
-                    </div>
+                {/* Foto UUT (Kamera di Website atau Upload File) */}
+                <div className="pt-2 border-t border-slate-100">
+                    <CameraCapture
+                        label="Foto Peralatan / Unit Under Test (UUT)"
+                        optional={true}
+                        helperText="Ambil foto langsung dari kamera atau unggah foto sensor/nameplate (opsional)."
+                        previewUrl={uutPhotoPreview}
+                        onCapture={(file, url) => {
+                            setData((prev) => ({ ...prev, uut_photo: file, remove_uut_photo: false }));
+                            setUutPhotoPreview(url);
+                        }}
+                        onRemove={() => {
+                            setData((prev) => ({ ...prev, uut_photo: null, remove_uut_photo: true }));
+                            setUutPhotoPreview(null);
+                        }}
+                        error={errors.uut_photo}
+                    />
                 </div>
             </div>
 
@@ -538,7 +562,7 @@ export default function CalibrationForm({
                         onClick={() =>
                             setData('reference_standards', [
                                 ...data.reference_standards,
-                                { name: '', brand_model: '', serial_number: '', certificate_number: '', expiry_date: '' },
+                                { name: '' },
                             ])
                         }
                         className="btn btn-xs btn-outline btn-primary"
@@ -547,67 +571,41 @@ export default function CalibrationForm({
                     </button>
                 </div>
 
-                <div className="overflow-x-auto">
-                    <table className="table table-xs text-xs">
-                        <thead>
-                            <tr className="bg-slate-50 text-slate-600">
-                                <th>No.</th>
-                                <th>Nama Peralatan Standar / Kalibrator</th>
-                                <th>Pabrikan &amp; Model / Tipe</th>
-                                <th>Nomor Seri (S/N)</th>
-                                <th>No. Sertifikat Kalibrasi</th>
-                                <th>Tgl. Kadaluarsa</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {data.reference_standards.map((refItem, idx) => (
-                                <tr key={idx}>
-                                    <td className="font-mono font-bold">{idx + 1}</td>
-                                    <td>
-                                        <input
-                                            type="text"
-                                            value={refItem.name ?? ''}
-                                            onChange={(e) => handleReferenceChange(idx, 'name', e.target.value)}
-                                            placeholder="e.g. Fluke 754"
-                                            className="input input-bordered input-xs w-full"
-                                        />
-                                    </td>
-                                    <td>
-                                        <input
-                                            type="text"
-                                            value={refItem.brand_model ?? ''}
-                                            onChange={(e) => handleReferenceChange(idx, 'brand_model', e.target.value)}
-                                            className="input input-bordered input-xs w-full"
-                                        />
-                                    </td>
-                                    <td>
-                                        <input
-                                            type="text"
-                                            value={refItem.serial_number ?? ''}
-                                            onChange={(e) => handleReferenceChange(idx, 'serial_number', e.target.value)}
-                                            className="input input-bordered input-xs w-full font-mono"
-                                        />
-                                    </td>
-                                    <td>
-                                        <input
-                                            type="text"
-                                            value={refItem.certificate_number ?? ''}
-                                            onChange={(e) => handleReferenceChange(idx, 'certificate_number', e.target.value)}
-                                            className="input input-bordered input-xs w-full font-mono"
-                                        />
-                                    </td>
-                                    <td>
-                                        <input
-                                            type="date"
-                                            value={refItem.expiry_date ?? ''}
-                                            onChange={(e) => handleReferenceChange(idx, 'expiry_date', e.target.value)}
-                                            className="input input-bordered input-xs w-full font-mono"
-                                        />
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                <div className="space-y-2.5">
+                    {data.reference_standards.map((refItem, idx) => (
+                        <div key={idx} className="flex items-center gap-2.5">
+                            <span className="w-6 text-center font-mono text-xs font-bold text-slate-500 shrink-0">
+                                {idx + 1}.
+                            </span>
+                            <div className="flex-1">
+                                <CreatableSelect
+                                    options={refStdList}
+                                    value={refItem.name ? { value: refItem.name, label: refItem.name } : null}
+                                    onChange={(opt) => handleReferenceNameChange(idx, opt ? opt.label : '')}
+                                    onCreateOption={(newOpt) => {
+                                        setRefStdList((prev) => [...prev, { value: newOpt.label, label: newOpt.label }]);
+                                        handleReferenceNameChange(idx, newOpt.label);
+                                    }}
+                                    placeholder={`Pilih atau ketik Nama Peralatan Standar / Kalibrator #${idx + 1}...`}
+                                />
+                            </div>
+                            {data.reference_standards.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setData(
+                                            'reference_standards',
+                                            data.reference_standards.filter((_, i) => i !== idx)
+                                        )
+                                    }
+                                    className="btn btn-xs btn-ghost text-error"
+                                    title="Hapus baris"
+                                >
+                                    ✕
+                                </button>
+                            )}
+                        </div>
+                    ))}
                 </div>
             </div>
 
@@ -689,7 +687,6 @@ export default function CalibrationForm({
                                         {tp.output_teoritis}
                                     </td>
 
-                                    {/* As Found */}
                                     <td className="border-l border-slate-200">
                                         <input
                                             type="number"
@@ -727,7 +724,6 @@ export default function CalibrationForm({
                                         )}
                                     </td>
 
-                                    {/* As Left */}
                                     <td className="border-l border-slate-200">
                                         <input
                                             type="number"
@@ -773,11 +769,9 @@ export default function CalibrationForm({
                 {/* Summary Row */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
                     <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 flex items-center justify-between">
-                        <div>
-                            <span className="font-bold text-amber-900 block">
-                                AS FOUND (AWAL) — Max Error: {data.max_error_as_found ? `${data.max_error_as_found}%` : '-'}
-                            </span>
-                        </div>
+                        <span className="font-bold text-amber-900">
+                            AS FOUND (AWAL) — Max Error: {data.max_error_as_found ? `${data.max_error_as_found}%` : '-'}
+                        </span>
                         {data.status_as_found && (
                             <span
                                 className={`badge badge-sm font-bold ${
@@ -791,11 +785,9 @@ export default function CalibrationForm({
                         )}
                     </div>
                     <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between">
-                        <div>
-                            <span className="font-bold text-emerald-900 block">
-                                AS LEFT (AKHIR) — Max Error: {data.max_error_as_left ? `${data.max_error_as_left}%` : '-'}
-                            </span>
-                        </div>
+                        <span className="font-bold text-emerald-900">
+                            AS LEFT (AKHIR) — Max Error: {data.max_error_as_left ? `${data.max_error_as_left}%` : '-'}
+                        </span>
                         {data.status_as_left && (
                             <span
                                 className={`badge badge-sm font-bold ${
@@ -811,7 +803,7 @@ export default function CalibrationForm({
                 </div>
             </div>
 
-            {/* Live Chart Preview */}
+            {/* Grafik Hasil Kalibrasi */}
             <CalibrationChart testPoints={data.test_points} tolerancePercent={data.tolerance_percent} />
 
             {/* 4. KESIMPULAN DAN CATATAN KALIBRASI */}
@@ -863,52 +855,175 @@ export default function CalibrationForm({
                 </div>
             </div>
 
-            {/* 5. PENGESAHAN OLEH TEKNISI */}
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            {/* 5. PENGESAHAN DAN OTORISASI (CALIBRATOR & SUPERVISOR + TTD DIGITAL) */}
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-2">
-                    5. Dikalibrasi Oleh (Calibrator / Technician)
+                    5. Pengesahan dan Otorisasi (Verification &amp; Approval)
                 </h3>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Nama Lengkap
-                        </label>
-                        <input
-                            type="text"
-                            value={data.calibrator_name ?? ''}
-                            onChange={(e) => setData('calibrator_name', e.target.value)}
-                            className="input input-bordered input-sm w-full text-xs"
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    {/* Calibrator / Technician */}
+                    <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
+                        <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+                            Dikalibrasi Oleh (Calibrator / Technician)
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Nama Lengkap <span className="text-error">*</span>
+                            </label>
+                            <CreatableSelect
+                                options={calibratorList}
+                                value={
+                                    data.calibrator_name
+                                        ? { value: data.calibrator_name, label: data.calibrator_name }
+                                        : null
+                                }
+                                onChange={(opt) => {
+                                    if (!opt) {
+                                        setData('calibrator_name', '');
+                                        return;
+                                    }
+                                    const found = calibratorList.find((c) => c.label === opt.label);
+                                    setData((prev) => ({
+                                        ...prev,
+                                        calibrator_name: opt.label,
+                                        calibrator_position: found?.position || prev.calibrator_position,
+                                    }));
+                                }}
+                                onCreateOption={(newOpt) => {
+                                    const entry = {
+                                        value: newOpt.label,
+                                        label: newOpt.label,
+                                        position: data.calibrator_position || '',
+                                    };
+                                    setCalibratorList((prev) => [...prev, entry]);
+                                    setData('calibrator_name', newOpt.label);
+                                    persistPersonnelOption('calibrator', newOpt.label, data.calibrator_position);
+                                }}
+                                placeholder="Pilih atau tambah nama calibrator..."
+                            />
+                            {errors.calibrator_name && (
+                                <span className="text-error text-xs">{errors.calibrator_name}</span>
+                            )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Jabatan / ID
+                                </label>
+                                <input
+                                    type="text"
+                                    value={data.calibrator_position ?? ''}
+                                    onChange={(e) => setData('calibrator_position', e.target.value)}
+                                    className="input input-bordered input-sm w-full text-xs bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Tanggal Pengesahan
+                                </label>
+                                <input
+                                    type="date"
+                                    value={data.calibrator_date ?? ''}
+                                    onChange={(e) => setData('calibrator_date', e.target.value)}
+                                    className="input input-bordered input-sm w-full font-mono text-xs bg-white"
+                                />
+                            </div>
+                        </div>
+
+                        <SignaturePad
+                            label="Tanda Tangan Digital Calibrator"
+                            required={!isEdit}
+                            value={data.calibrator_signature}
+                            onChange={(sig) => setData('calibrator_signature', sig)}
+                            error={errors.calibrator_signature}
                         />
                     </div>
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Jabatan / ID
-                        </label>
-                        <input
-                            type="text"
-                            value={data.calibrator_position ?? ''}
-                            onChange={(e) => setData('calibrator_position', e.target.value)}
-                            className="input input-bordered input-sm w-full text-xs"
-                        />
-                    </div>
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Tanggal Pengesahan
-                        </label>
-                        <input
-                            type="date"
-                            value={data.calibrator_date ?? ''}
-                            onChange={(e) => setData('calibrator_date', e.target.value)}
-                            className="input input-bordered input-sm w-full font-mono text-xs"
+
+                    {/* Supervisor / Engineer */}
+                    <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
+                        <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+                            Diperiksa &amp; Disetujui Oleh (Supervisor / Engineer)
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Nama Lengkap
+                            </label>
+                            <CreatableSelect
+                                options={supervisorList}
+                                value={
+                                    data.approver_name
+                                        ? { value: data.approver_name, label: data.approver_name }
+                                        : null
+                                }
+                                onChange={(opt) => {
+                                    if (!opt) {
+                                        setData('approver_name', '');
+                                        return;
+                                    }
+                                    const found = supervisorList.find((s) => s.label === opt.label);
+                                    setData((prev) => ({
+                                        ...prev,
+                                        approver_name: opt.label,
+                                        approver_position: found?.position || prev.approver_position,
+                                    }));
+                                }}
+                                onCreateOption={(newOpt) => {
+                                    const entry = {
+                                        value: newOpt.label,
+                                        label: newOpt.label,
+                                        position: data.approver_position || '',
+                                    };
+                                    setSupervisorList((prev) => [...prev, entry]);
+                                    setData('approver_name', newOpt.label);
+                                    persistPersonnelOption('supervisor', newOpt.label, data.approver_position);
+                                }}
+                                placeholder="Pilih atau tambah nama supervisor..."
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Jabatan / ID
+                                </label>
+                                <input
+                                    type="text"
+                                    value={data.approver_position ?? ''}
+                                    onChange={(e) => setData('approver_position', e.target.value)}
+                                    className="input input-bordered input-sm w-full text-xs bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Tanggal Pengesahan
+                                </label>
+                                <input
+                                    type="date"
+                                    value={data.approver_date ?? ''}
+                                    onChange={(e) => setData('approver_date', e.target.value)}
+                                    className="input input-bordered input-sm w-full font-mono text-xs bg-white"
+                                />
+                            </div>
+                        </div>
+
+                        <SignaturePad
+                            label="Tanda Tangan Digital Supervisor (Opsional saat input)"
+                            required={false}
+                            value={data.approver_signature}
+                            onChange={(sig) => setData('approver_signature', sig)}
+                            error={errors.approver_signature}
                         />
                     </div>
                 </div>
             </div>
 
-            {Object.keys(errors).length > 0 && (
+            {(clientError || Object.keys(errors).length > 0) && (
                 <div className="alert alert-error text-xs py-2.5 rounded-xl text-white">
-                    <span>Gagal menyimpan: {Object.values(errors)[0]}</span>
+                    <span>Gagal menyimpan: {clientError || Object.values(errors)[0]}</span>
                 </div>
             )}
 

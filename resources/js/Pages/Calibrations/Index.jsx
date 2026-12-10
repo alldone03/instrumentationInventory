@@ -113,7 +113,7 @@ export default function Index({ calibrations, filters = {} }) {
                             <table className="table table-sm text-xs">
                                 <thead>
                                     <tr className="bg-base-200/50 text-base-content/70">
-                                        <th>Tag Number &amp; Instrumen</th>
+                                        <th>No. Dokumen &amp; Tag Number</th>
                                         <th>Lokasi</th>
                                         <th>Tgl. Kalibrasi</th>
                                         <th>As Found</th>
@@ -130,12 +130,14 @@ export default function Index({ calibrations, filters = {} }) {
                                                 <div className="font-mono font-bold text-primary">
                                                     {row.tag_number}
                                                 </div>
-                                                <div className="font-semibold text-base-content">
-                                                    {row.instrument_name}
-                                                </div>
                                                 {row.document_number && (
-                                                    <div className="text-[10px] font-mono text-base-content/50">
-                                                        Doc: {row.document_number}
+                                                    <div className="text-[10px] font-mono text-base-content/60">
+                                                        {row.document_number}
+                                                    </div>
+                                                )}
+                                                {row.manufacturer && (
+                                                    <div className="text-[10px] text-base-content/50">
+                                                        {row.manufacturer} {row.model_type ? `• ${row.model_type}` : ''}
                                                     </div>
                                                 )}
                                             </td>
@@ -143,12 +145,7 @@ export default function Index({ calibrations, filters = {} }) {
                                                 {row.location || '-'}
                                             </td>
                                             <td className="font-mono text-[11px] whitespace-nowrap">
-                                                <div>{row.calibration_date || '-'}</div>
-                                                {row.due_date && (
-                                                    <div className="text-[10px] text-base-content/50">
-                                                        Due: {row.due_date}
-                                                    </div>
-                                                )}
+                                                {row.calibration_date || '-'}
                                             </td>
                                             <td className="font-mono">
                                                 {row.status_as_found ? (

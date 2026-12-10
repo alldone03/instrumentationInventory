@@ -2,7 +2,15 @@ import CalibrationForm from '@/Components/Calibrations/CalibrationForm';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, usePage } from '@inertiajs/react';
 
-export default function Edit({ calibration }) {
+export default function Edit({
+    calibration,
+    calibratorOptions = [],
+    supervisorOptions = [],
+    referenceStandardOptions = [],
+    locationOptions = [],
+    manufacturerOptions = [],
+    modelOptions = [],
+}) {
     const { auth } = usePage().props;
 
     return (
@@ -16,10 +24,10 @@ export default function Edit({ calibration }) {
                             Mode Edit Admin
                         </span>
                         <h1 className="text-xl font-extrabold text-slate-900">
-                            Edit Kalibrasi: {calibration.tag_number} — {calibration.instrument_name}
+                            Edit Kalibrasi: {calibration.tag_number} ({calibration.document_number || '-'})
                         </h1>
                         <p className="text-xs text-slate-500 mt-0.5">
-                            Perbarui hasil pengukuran kalibrasi atau catatan kelayakan alat.
+                            Perbarui hasil pengukuran kalibrasi, personel pengesahan, atau catatan kelayakan alat.
                         </p>
                     </div>
                     <Link
@@ -30,7 +38,17 @@ export default function Edit({ calibration }) {
                     </Link>
                 </div>
 
-                <CalibrationForm calibration={calibration} user={auth.user} isEdit={true} />
+                <CalibrationForm
+                    calibration={calibration}
+                    user={auth.user}
+                    isEdit={true}
+                    calibratorOptions={calibratorOptions}
+                    supervisorOptions={supervisorOptions}
+                    referenceStandardOptions={referenceStandardOptions}
+                    locationOptions={locationOptions}
+                    manufacturerOptions={manufacturerOptions}
+                    modelOptions={modelOptions}
+                />
             </div>
         </AuthenticatedLayout>
     );

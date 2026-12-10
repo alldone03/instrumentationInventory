@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
 
 class SensorCalibration extends Model
 {
@@ -29,6 +30,7 @@ class SensorCalibration extends Model
         'due_date',
         'tolerance_percent',
         'ambient_condition',
+        'uut_photo_path',
         'reference_standards',
         'test_points',
         'max_error_as_found',
@@ -41,13 +43,30 @@ class SensorCalibration extends Model
         'calibrator_name',
         'calibrator_position',
         'calibrator_date',
+        'calibrator_signature',
         'approval_status',
         'approved_by',
         'approver_name',
         'approver_position',
         'approver_date',
+        'approver_signature',
         'rejection_reason',
     ];
+
+    protected $appends = [
+        'uut_photo_url',
+    ];
+
+    public function getUutPhotoUrlAttribute(): ?string
+    {
+        if (!$this->uut_photo_path) {
+            return null;
+        }
+        if (str_starts_with($this->uut_photo_path, 'http://') || str_starts_with($this->uut_photo_path, 'https://')) {
+            return $this->uut_photo_path;
+        }
+        return Storage::url($this->uut_photo_path);
+    }
 
     protected $casts = [
         'issue_date' => 'date:Y-m-d',

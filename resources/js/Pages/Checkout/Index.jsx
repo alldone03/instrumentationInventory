@@ -1,12 +1,12 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import CameraCapture from '@/Components/CameraCapture';
 import CreatableSelect from '@/Components/CreatableSelect';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const CART_STORAGE_KEY = 'instrument_inventory_cart';
 
 export default function CheckoutIndex({ requesterNames = [], purposeNotes = [] }) {
-    const fileInputRef = useRef(null);
     const [photoPreview, setPhotoPreview] = useState(null);
 
     const [cartItems, setCartItems] = useState(() => {
@@ -93,20 +93,9 @@ export default function CheckoutIndex({ requesterNames = [], purposeNotes = [] }
         setCartItems([]);
     };
 
-    const handlePhotoChange = (e) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            setData('checkout_photo', file);
-            setPhotoPreview(URL.createObjectURL(file));
-        }
-    };
-
     const handleRemovePhoto = () => {
         setData('checkout_photo', null);
         setPhotoPreview(null);
-        if (fileInputRef.current) {
-            fileInputRef.current.value = '';
-        }
     };
 
     const handleSubmit = (e) => {
@@ -383,51 +372,19 @@ export default function CheckoutIndex({ requesterNames = [], purposeNotes = [] }
                                 )}
                             </div>
 
-                            {/* Optional Photo Upload */}
-                            <div>
-                                <div className="flex items-center justify-between mb-1">
-                                    <label className="font-bold text-xs text-slate-700">
-                                        Foto Bukti Fisik Barang
-                                    </label>
-                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-medium">
-                                        Opsional
-                                    </span>
-                                </div>
-                                <p className="text-[11px] text-slate-400 mb-2">
-                                    Unggah foto barang/alat saat diambil (jika diperlukan).
-                                </p>
-
-                                <input
-                                    ref={fileInputRef}
-                                    type="file"
-                                    accept="image/*"
-                                    capture="environment"
-                                    onChange={handlePhotoChange}
-                                    className="file-input file-input-bordered file-input-sm w-full bg-slate-50 border-slate-200 text-xs rounded-xl"
-                                />
-                                {errors.checkout_photo && (
-                                    <span className="text-red-500 text-xs mt-1 block">
-                                        {errors.checkout_photo}
-                                    </span>
-                                )}
-
-                                {photoPreview && (
-                                    <div className="mt-2.5 relative rounded-xl overflow-hidden border border-slate-200 h-36 bg-slate-900">
-                                        <img
-                                            src={photoPreview}
-                                            alt="Bukti Checkout"
-                                            className="w-full h-full object-contain"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={handleRemovePhoto}
-                                            className="btn btn-xs btn-circle btn-error text-white absolute top-2 right-2 shadow"
-                                        >
-                                            ✕
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
+                            {/* Optional In-Website Camera Capture / Photo Upload */}
+                            <CameraCapture
+                                label="Foto Bukti Fisik Barang"
+                                optional={true}
+                                helperText="Buka kamera langsung di website untuk mengambil foto atau unggah file (jika diperlukan)."
+                                previewUrl={photoPreview}
+                                onCapture={(file, url) => {
+                                    setData('checkout_photo', file);
+                                    setPhotoPreview(url);
+                                }}
+                                onRemove={handleRemovePhoto}
+                                error={errors.checkout_photo}
+                            />
 
                             <div className="pt-2 border-t border-slate-100 flex items-center gap-2.5">
                                 <Link

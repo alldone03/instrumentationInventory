@@ -70,11 +70,11 @@ const CreatableSelect = ({
     };
 
     return (
-        <div className="relative w-full max-w-sm" ref={dropdownRef}>
+        <div className="relative w-full" ref={dropdownRef}>
             {/* Input / Trigger Box */}
             <div
                 onClick={() => setIsOpen(true)}
-                className={`flex items-center justify-between w-full px-3 py-2 text-sm bg-white border rounded-lg cursor-text transition-all ${isOpen
+                className={`flex items-center justify-between w-full px-3 py-2 text-xs bg-white border rounded-lg cursor-text transition-all ${isOpen
                     ? 'border-blue-500 ring-2 ring-blue-100'
                     : 'border-gray-300 hover:border-gray-400'
                     }`}
@@ -126,7 +126,7 @@ const CreatableSelect = ({
 
             {/* Dropdown Menu */}
             {isOpen && (
-                <ul className="absolute z-10 w-full mt-1.5 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-auto py-1 text-sm">
+                <ul className="absolute z-40 w-full mt-1.5 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-auto py-1 text-xs">
                     {/* Daftar Opsi yang Cocok */}
                     {filteredOptions.map((option) => {
                         const isSelected = value?.value === option.value;

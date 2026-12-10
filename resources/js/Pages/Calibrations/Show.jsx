@@ -1,65 +1,91 @@
 import CalibrationChart from '@/Components/Calibrations/CalibrationChart';
+import CreatableSelect from '@/Components/CreatableSelect';
+import SignaturePad from '@/Components/SignaturePad';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import axios from 'axios';
 import { useState } from 'react';
 
-export default function Show({ calibration }) {
+export default function Show({ calibration, supervisorOptions = [] }) {
     const { auth } = usePage().props;
     const user = auth.user;
     const canManage = user?.role === 'tkno_admin' || user?.role === 'tko';
     const [showRejectBox, setShowRejectBox] = useState(false);
 
-    const { data, setData, post, processing, errors } = useForm({
+    const [supervisorList, setSupervisorList] = useState(() =>
+        supervisorOptions.map((s) => ({
+            value: s.name,
+            label: s.name,
+            position: s.position || '',
+        }))
+    );
+
+    const { data, setData, post, processing, errors, transform } = useForm({
         action: 'approve',
         approver_name: calibration.approver_name || user?.name || '',
-        approver_position: calibration.approver_position || (user?.role === 'tkno_admin' ? 'Supervisor / Admin' : 'Supervisor'),
+        approver_position:
+            calibration.approver_position ||
+            (user?.role === 'tkno_admin' ? 'Supervisor / Admin' : 'Supervisor / Engineer'),
         approver_date: calibration.approver_date || new Date().toISOString().slice(0, 10),
+        approver_signature: calibration.approver_signature || '',
         rejection_reason: '',
     });
 
     const handleApprove = (e) => {
         e.preventDefault();
-        post(route('calibrations.approve', calibration.id), {
-            data: { ...data, action: 'approve' },
-        });
+        transform((formData) => ({ ...formData, action: 'approve' }));
+        post(route('calibrations.approve', calibration.id));
     };
 
     const handleReject = (e) => {
         e.preventDefault();
+        transform((formData) => ({ ...formData, action: 'reject' }));
         post(route('calibrations.approve', calibration.id));
     };
 
-    const refStandards = Array.isArray(calibration.reference_standards) ? calibration.reference_standards : [];
+    const persistSupervisor = (name, position = '') => {
+        axios
+            .post(route('calibrations.personnel.store'), {
+                role_type: 'supervisor',
+                name,
+                position,
+            })
+            .catch((err) => console.error('Failed to save supervisor', err));
+    };
+
+    const refStandards = (Array.isArray(calibration.reference_standards) ? calibration.reference_standards : []).filter(
+        (r) => r && r.name && r.name.trim() !== ''
+    );
     const testPoints = Array.isArray(calibration.test_points) ? calibration.test_points : [];
 
     return (
         <AuthenticatedLayout>
             <Head title={`Kalibrasi: ${calibration.tag_number}`} />
 
-            <div className="max-w-6xl mx-auto space-y-6">
-                {/* Action Bar */}
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
+            <div className="calibration-print-sheet max-w-6xl mx-auto space-y-5 print:max-w-none print:space-y-2">
+                {/* Action Bar (hidden when printing) */}
+                <div className="no-print bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
                     <div>
                         <div className="flex items-center gap-2 mb-1">
                             <span className="badge badge-primary font-mono text-xs">
-                                {calibration.tag_number}
+                                {calibration.document_number || calibration.tag_number}
                             </span>
                             {calibration.approval_status === 'approved' ? (
                                 <span className="badge badge-success text-white text-xs font-semibold">
-                                    ✓ Disetujui
+                                    Disetujui
                                 </span>
                             ) : calibration.approval_status === 'rejected' ? (
                                 <span className="badge badge-error text-white text-xs font-semibold">
-                                    ✕ Ditolak
+                                    Ditolak
                                 </span>
                             ) : (
                                 <span className="badge badge-warning text-xs font-semibold">
-                                    ⏳ Menunggu Approval
+                                    Menunggu Approval
                                 </span>
                             )}
                         </div>
                         <h1 className="text-xl font-extrabold text-slate-900">
-                            {calibration.instrument_name}
+                            Tag: {calibration.tag_number}
                         </h1>
                     </div>
 
@@ -81,83 +107,94 @@ export default function Show({ calibration }) {
                         <button
                             type="button"
                             onClick={() => window.print()}
-                            className="btn btn-sm btn-neutral text-xs"
+                            className="btn btn-sm btn-neutral text-xs gap-1.5"
                         >
-                            Cetak / PDF
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                            </svg>
+                            <span>Cetak A4 / PDF</span>
                         </button>
                     </div>
                 </div>
 
-                {/* Sheet Header & UUT */}
-                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+                {/* Printable Sheet Body */}
+                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4 print:p-3 print:rounded-none print:shadow-none print:border-slate-400 print:space-y-2">
+                    {/* Header */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-300 pb-3 print:pb-2">
                         <div className="flex items-center gap-3">
-                            <img src="/images/logo.png" alt="Logo" className="w-12 h-12 object-contain" />
+                            <img src="/images/logo.png" alt="Logo" className="w-11 h-11 object-contain print:w-9 print:h-9" />
                             <div>
-                                <div className="font-extrabold text-sm text-slate-900">
+                                <div className="font-extrabold text-sm text-slate-900 print:text-xs">
                                     CALIBRATION SHEET / LEMBAR DATA KALIBRASI
                                 </div>
-                                <div className="text-xs text-slate-500">
+                                <div className="text-xs text-slate-500 print:text-[10px]">
                                     INSTRUMENTASI &amp; KONTROL SISTEM INDUSTRI • PT. PETROKIMIA GRESIK
                                 </div>
                             </div>
                         </div>
-                        <div className="text-xs font-mono space-y-0.5 text-slate-600">
+                        <div className="text-xs font-mono space-y-0.5 text-slate-700 print:text-[10px]">
                             <div>No. Dokumen: <b>{calibration.document_number || '-'}</b></div>
-                            <div>No. Revisi: <b>{calibration.revision_number || '-'}</b></div>
                             <div>Tgl. Terbit: <b>{calibration.issue_date || '-'}</b></div>
                         </div>
                     </div>
 
-                    {/* 1. Identitas Peralatan */}
+                    {/* 1. Identitas Peralatan (UUT) + Foto UUT */}
                     <div>
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5 print:text-[10px] print:mb-1">
                             1. Identitas Peralatan (Unit Under Test - UUT)
                         </h3>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                            <div><span className="text-slate-500">Tag Number:</span> <b className="font-mono">{calibration.tag_number}</b></div>
-                            <div><span className="text-slate-500">Pabrikan / Merk:</span> <b>{calibration.manufacturer || '-'}</b></div>
-                            <div><span className="text-slate-500">Tanggal Kalibrasi:</span> <b className="font-mono">{calibration.calibration_date || '-'}</b></div>
-                            <div><span className="text-slate-500">Nama Instrumen:</span> <b>{calibration.instrument_name}</b></div>
-                            <div><span className="text-slate-500">Model / Tipe:</span> <b>{calibration.model_type || '-'}</b></div>
-                            <div><span className="text-slate-500">Tgl. Kalibrasi Ulang:</span> <b className="font-mono">{calibration.due_date || '-'}</b></div>
-                            <div><span className="text-slate-500">Lokasi / Area:</span> <b>{calibration.location || '-'}</b></div>
-                            <div><span className="text-slate-500">Nomor Seri (S/N):</span> <b className="font-mono">{calibration.serial_number || '-'}</b></div>
-                            <div><span className="text-slate-500">Toleransi:</span> <b className="font-mono">± {calibration.tolerance_percent}%</b></div>
-                            <div><span className="text-slate-500">Rentang Ukur:</span> <b className="font-mono">{calibration.lrv} - {calibration.urv} {calibration.range_unit}</b></div>
-                            <div><span className="text-slate-500">Sinyal Output:</span> <b className="font-mono">{calibration.output_signal}</b></div>
-                            <div><span className="text-slate-500">Kondisi Lingkungan:</span> <b>{calibration.ambient_condition || '-'}</b></div>
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200 print:p-2 print:rounded-md">
+                            <div className={`${calibration.uut_photo_url ? 'md:col-span-9' : 'md:col-span-12'} grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1.5 text-xs print:text-[10px]`}>
+                                <div><span className="text-slate-500">Tag Number:</span> <b className="font-mono">{calibration.tag_number}</b></div>
+                                <div><span className="text-slate-500">Lokasi / Area:</span> <b>{calibration.location || '-'}</b></div>
+                                <div><span className="text-slate-500">Tanggal Kalibrasi:</span> <b className="font-mono">{calibration.calibration_date || '-'}</b></div>
+                                <div><span className="text-slate-500">Pabrikan / Merk:</span> <b>{calibration.manufacturer || '-'}</b></div>
+                                <div><span className="text-slate-500">Model / Tipe:</span> <b>{calibration.model_type || '-'}</b></div>
+                                <div><span className="text-slate-500">Toleransi:</span> <b className="font-mono">± {calibration.tolerance_percent}%</b></div>
+                                <div><span className="text-slate-500">Rentang Ukur:</span> <b className="font-mono">{calibration.lrv} - {calibration.urv} {calibration.range_unit}</b></div>
+                                <div><span className="text-slate-500">Sinyal Output:</span> <b className="font-mono">{calibration.output_signal}</b></div>
+                            </div>
+
+                            {calibration.uut_photo_url && (
+                                <div className="md:col-span-3 flex items-center justify-center">
+                                    <img
+                                        src={calibration.uut_photo_url}
+                                        alt="Foto UUT"
+                                        className="max-h-24 w-auto rounded-lg border border-slate-300 object-contain bg-white p-0.5 print:max-h-16"
+                                    />
+                                </div>
+                            )}
                         </div>
                     </div>
 
-                    {/* 2. Peralatan Standar */}
+                    {/* 2. Peralatan Standar / Kalibrator Acuan */}
                     <div>
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                            2. Peralatan Standar / Kalibrator Acuan
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5 print:text-[10px] print:mb-1">
+                            2. Peralatan Standar / Kalibrator Acuan (Reference Standards)
                         </h3>
                         <div className="overflow-x-auto">
-                            <table className="table table-xs text-xs border border-slate-200">
+                            <table className="table table-xs text-xs border border-slate-200 print:text-[10px]">
                                 <thead>
                                     <tr className="bg-slate-100 text-slate-700">
-                                        <th>No.</th>
-                                        <th>Nama Peralatan Standar</th>
-                                        <th>Pabrikan &amp; Model</th>
-                                        <th>Nomor Seri (S/N)</th>
-                                        <th>No. Sertifikat</th>
-                                        <th>Tgl. Kadaluarsa</th>
+                                        <th className="w-12">No.</th>
+                                        <th>Nama Peralatan Standar / Kalibrator</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {refStandards.map((r, i) => (
-                                        <tr key={i}>
-                                            <td className="font-mono">{i + 1}</td>
-                                            <td>{r.name || '-'}</td>
-                                            <td>{r.brand_model || '-'}</td>
-                                            <td className="font-mono">{r.serial_number || '-'}</td>
-                                            <td className="font-mono">{r.certificate_number || '-'}</td>
-                                            <td className="font-mono">{r.expiry_date || '-'}</td>
+                                    {refStandards.length > 0 ? (
+                                        refStandards.map((r, i) => (
+                                            <tr key={i}>
+                                                <td className="font-mono">{i + 1}</td>
+                                                <td className="font-medium">{r.name}</td>
+                                            </tr>
+                                        ))
+                                    ) : (
+                                        <tr>
+                                            <td colSpan={2} className="text-slate-400 italic text-center">
+                                                -
+                                            </td>
                                         </tr>
-                                    ))}
+                                    )}
                                 </tbody>
                             </table>
                         </div>
@@ -165,16 +202,16 @@ export default function Show({ calibration }) {
 
                     {/* 3. Tabel Hasil Pengujian */}
                     <div>
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5 print:text-[10px] print:mb-1">
                             3. Tabel Hasil Pengujian Kalibrasi
                         </h3>
                         <div className="overflow-x-auto">
-                            <table className="table table-xs text-xs border border-slate-200 text-center">
+                            <table className="table table-xs text-xs border border-slate-200 text-center print:text-[9px]">
                                 <thead>
                                     <tr className="bg-slate-100 text-slate-700">
-                                        <th rowSpan={2}>Titik Uji (% Span)</th>
-                                        <th rowSpan={2}>Input Standar ({calibration.range_unit})</th>
-                                        <th rowSpan={2}>Output Teoritis (mA)</th>
+                                        <th rowSpan={2}>Titik Uji</th>
+                                        <th rowSpan={2}>Input ({calibration.range_unit})</th>
+                                        <th rowSpan={2}>Teoritis (mA)</th>
                                         <th colSpan={4} className="bg-amber-50 text-amber-900 border-l border-slate-200">
                                             DATA AS FOUND
                                         </th>
@@ -183,13 +220,13 @@ export default function Show({ calibration }) {
                                         </th>
                                     </tr>
                                     <tr className="bg-slate-50 text-slate-600">
-                                        <th className="border-l border-slate-200">Naik (mA)</th>
-                                        <th>Turun (mA)</th>
-                                        <th>Error (%)</th>
+                                        <th className="border-l border-slate-200">Naik</th>
+                                        <th>Turun</th>
+                                        <th>Error %</th>
                                         <th>Status</th>
-                                        <th className="border-l border-slate-200">Naik (mA)</th>
-                                        <th>Turun (mA)</th>
-                                        <th>Error (%)</th>
+                                        <th className="border-l border-slate-200">Naik</th>
+                                        <th>Turun</th>
+                                        <th>Error %</th>
                                         <th>Status</th>
                                     </tr>
                                 </thead>
@@ -202,11 +239,11 @@ export default function Show({ calibration }) {
                                             <td className="font-mono border-l border-slate-200">{tp.as_found_naik || '-'}</td>
                                             <td className="font-mono">{tp.as_found_turun || '-'}</td>
                                             <td className="font-mono">{tp.as_found_error ? `${tp.as_found_error}%` : '-'}</td>
-                                            <td>{tp.as_found_status || '-'}</td>
+                                            <td className="font-bold">{tp.as_found_status || '-'}</td>
                                             <td className="font-mono border-l border-slate-200">{tp.as_left_naik || '-'}</td>
                                             <td className="font-mono">{tp.as_left_turun || '-'}</td>
                                             <td className="font-mono">{tp.as_left_error ? `${tp.as_left_error}%` : '-'}</td>
-                                            <td>{tp.as_left_status || '-'}</td>
+                                            <td className="font-bold">{tp.as_left_status || '-'}</td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -214,129 +251,205 @@ export default function Show({ calibration }) {
                         </div>
                     </div>
 
+                    {/* Grafik Hasil Kalibrasi (SEBELUM APPROVAL) */}
+                    <div className="print:scale-95 print:origin-top">
+                        <CalibrationChart
+                            testPoints={testPoints}
+                            tolerancePercent={calibration.tolerance_percent}
+                        />
+                    </div>
+
                     {/* 4. Kesimpulan & Catatan */}
-                    <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs space-y-1.5">
-                        <div className="font-bold uppercase tracking-wider text-slate-700 mb-1">
+                    <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1 print:p-2 print:text-[10px]">
+                        <div className="font-bold uppercase tracking-wider text-slate-700">
                             4. Kesimpulan &amp; Catatan Kalibrasi
                         </div>
-                        <div><span className="text-slate-500">Status Kelayakan Alat:</span> <b>{calibration.suitability_status || '-'}</b></div>
-                        <div><span className="text-slate-500">Tindakan Penyetelan:</span> <b>{calibration.adjustment_notes || '-'}</b></div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                            <div><span className="text-slate-500">Status Kelayakan:</span> <b>{calibration.suitability_status || '-'}</b></div>
+                            <div><span className="text-slate-500">Adjustment:</span> <b>{calibration.adjustment_notes || '-'}</b></div>
+                        </div>
                         <div><span className="text-slate-500">Catatan &amp; Rekomendasi:</span> <b>{calibration.recommendation_notes || '-'}</b></div>
                     </div>
-                </div>
 
-                {/* Grafik Hasil Kalibrasi (SEBELUM APPROVAL) */}
-                <CalibrationChart testPoints={testPoints} tolerancePercent={calibration.tolerance_percent} />
+                    {/* 5. Pengesahan dan Otorisasi */}
+                    <div className="space-y-2 pt-1">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 print:text-[10px]">
+                            5. Pengesahan dan Otorisasi (Verification &amp; Approval)
+                        </h3>
 
-                {/* 5. Pengesahan dan Otorisasi (Verification & Approval) */}
-                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-2">
-                        5. Pengesahan dan Otorisasi (Verification &amp; Approval)
-                    </h3>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                        {/* Calibrator */}
-                        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
-                            <div className="font-bold text-slate-700 uppercase text-[11px] mb-2">
-                                Dikalibrasi Oleh (Calibrator / Technician)
-                            </div>
-                            <div><span className="text-slate-500">Nama Lengkap:</span> <b>{calibration.calibrator_name || '-'}</b></div>
-                            <div><span className="text-slate-500">Jabatan / ID:</span> <b>{calibration.calibrator_position || '-'}</b></div>
-                            <div><span className="text-slate-500">Tanggal Pengesahan:</span> <b className="font-mono">{calibration.calibrator_date || '-'}</b></div>
-                        </div>
-
-                        {/* Approver */}
-                        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
-                            <div className="font-bold text-slate-700 uppercase text-[11px]">
-                                Diperiksa &amp; Disetujui Oleh (Supervisor / Engineer)
-                            </div>
-
-                            {calibration.approval_status === 'approved' ? (
-                                <div className="space-y-1.5 text-emerald-900">
-                                    <div><span className="text-slate-500">Nama Lengkap:</span> <b>{calibration.approver_name}</b></div>
-                                    <div><span className="text-slate-500">Jabatan / ID:</span> <b>{calibration.approver_position}</b></div>
-                                    <div><span className="text-slate-500">Tanggal Pengesahan:</span> <b className="font-mono">{calibration.approver_date}</b></div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-3 text-xs print:text-[10px]">
+                            {/* Calibrator Box */}
+                            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between print:p-2">
+                                <div className="font-bold text-slate-700 uppercase text-[11px] text-center border-b border-slate-200 pb-1.5 print:text-[9px]">
+                                    Dikalibrasi Oleh (Calibrator / Technician)
                                 </div>
-                            ) : calibration.approval_status === 'rejected' ? (
-                                <div className="space-y-1.5 text-red-700">
-                                    <div><b>Ditolak oleh {calibration.approver_name}</b> ({calibration.approver_date})</div>
-                                    <div>Alasan: {calibration.rejection_reason}</div>
-                                </div>
-                            ) : canManage ? (
-                                <div className="space-y-3 print:hidden">
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                        <input
-                                            type="text"
-                                            value={data.approver_name}
-                                            onChange={(e) => setData('approver_name', e.target.value)}
-                                            placeholder="Nama Supervisor"
-                                            className="input input-bordered input-xs w-full bg-white"
+                                <div className="h-24 flex items-center justify-center my-2 bg-white rounded-lg border border-slate-200/80 print:h-16">
+                                    {calibration.calibrator_signature ? (
+                                        <img
+                                            src={calibration.calibrator_signature}
+                                            alt="TTD Calibrator"
+                                            className="max-h-full max-w-full object-contain p-1"
                                         />
-                                        <input
-                                            type="text"
-                                            value={data.approver_position}
-                                            onChange={(e) => setData('approver_position', e.target.value)}
-                                            placeholder="Jabatan / ID"
-                                            className="input input-bordered input-xs w-full bg-white"
-                                        />
-                                    </div>
-
-                                    {!showRejectBox ? (
-                                        <div className="flex items-center gap-2">
-                                            <button
-                                                type="button"
-                                                disabled={processing}
-                                                onClick={handleApprove}
-                                                className="btn btn-xs btn-success text-white font-semibold"
-                                            >
-                                                ✓ Setujui (Approve)
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setData('action', 'reject');
-                                                    setShowRejectBox(true);
-                                                }}
-                                                className="btn btn-xs btn-error text-white font-semibold"
-                                            >
-                                                ✕ Tolak
-                                            </button>
-                                        </div>
                                     ) : (
-                                        <form onSubmit={handleReject} className="space-y-2">
-                                            <textarea
-                                                rows={2}
-                                                required
-                                                value={data.rejection_reason}
-                                                onChange={(e) => setData('rejection_reason', e.target.value)}
-                                                placeholder="Alasan penolakan..."
-                                                className="textarea textarea-bordered textarea-xs w-full bg-white"
-                                            />
-                                            {errors.rejection_reason && (
-                                                <span className="text-error text-[11px] block">{errors.rejection_reason}</span>
+                                        <span className="text-[10px] text-slate-400 italic">Belum ditandatangani</span>
+                                    )}
+                                </div>
+                                <div className="space-y-0.5 border-t border-slate-200 pt-1.5">
+                                    <div><span className="text-slate-500">Nama:</span> <b>{calibration.calibrator_name || '-'}</b></div>
+                                    <div><span className="text-slate-500">Jabatan / ID:</span> <b>{calibration.calibrator_position || '-'}</b></div>
+                                    <div><span className="text-slate-500">Tanggal:</span> <b className="font-mono">{calibration.calibrator_date || '-'}</b></div>
+                                </div>
+                            </div>
+
+                            {/* Supervisor / Approver Box */}
+                            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between print:p-2">
+                                <div className="font-bold text-slate-700 uppercase text-[11px] text-center border-b border-slate-200 pb-1.5 print:text-[9px]">
+                                    Diperiksa &amp; Disetujui Oleh (Supervisor / Engineer)
+                                </div>
+
+                                {calibration.approval_status === 'approved' ? (
+                                    <>
+                                        <div className="h-24 flex items-center justify-center my-2 bg-white rounded-lg border border-slate-200/80 print:h-16">
+                                            {calibration.approver_signature ? (
+                                                <img
+                                                    src={calibration.approver_signature}
+                                                    alt="TTD Supervisor"
+                                                    className="max-h-full max-w-full object-contain p-1"
+                                                />
+                                            ) : (
+                                                <span className="text-[10px] text-emerald-600 font-semibold">Disetujui Digital</span>
                                             )}
-                                            <div className="flex gap-2">
+                                        </div>
+                                        <div className="space-y-0.5 border-t border-slate-200 pt-1.5">
+                                            <div><span className="text-slate-500">Nama:</span> <b>{calibration.approver_name || '-'}</b></div>
+                                            <div><span className="text-slate-500">Jabatan / ID:</span> <b>{calibration.approver_position || '-'}</b></div>
+                                            <div><span className="text-slate-500">Tanggal:</span> <b className="font-mono">{calibration.approver_date || '-'}</b></div>
+                                        </div>
+                                    </>
+                                ) : calibration.approval_status === 'rejected' ? (
+                                    <div className="py-4 text-red-700 space-y-1">
+                                        <div><b>Ditolak oleh {calibration.approver_name}</b> ({calibration.approver_date})</div>
+                                        <div>Alasan: {calibration.rejection_reason}</div>
+                                    </div>
+                                ) : canManage ? (
+                                    <div className="space-y-2.5 mt-2 print:hidden">
+                                        <div>
+                                            <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                                Nama Supervisor / Engineer
+                                            </label>
+                                            <CreatableSelect
+                                                options={supervisorList}
+                                                value={
+                                                    data.approver_name
+                                                        ? { value: data.approver_name, label: data.approver_name }
+                                                        : null
+                                                }
+                                                onChange={(opt) => {
+                                                    if (!opt) {
+                                                        setData('approver_name', '');
+                                                        return;
+                                                    }
+                                                    const found = supervisorList.find((s) => s.label === opt.label);
+                                                    setData((prev) => ({
+                                                        ...prev,
+                                                        approver_name: opt.label,
+                                                        approver_position: found?.position || prev.approver_position,
+                                                    }));
+                                                }}
+                                                onCreateOption={(newOpt) => {
+                                                    const entry = {
+                                                        value: newOpt.label,
+                                                        label: newOpt.label,
+                                                        position: data.approver_position || '',
+                                                    };
+                                                    setSupervisorList((prev) => [...prev, entry]);
+                                                    setData('approver_name', newOpt.label);
+                                                    persistSupervisor(newOpt.label, data.approver_position);
+                                                }}
+                                                placeholder="Pilih atau tambah supervisor..."
+                                            />
+                                        </div>
+
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <input
+                                                type="text"
+                                                value={data.approver_position}
+                                                onChange={(e) => setData('approver_position', e.target.value)}
+                                                placeholder="Jabatan / ID"
+                                                className="input input-bordered input-xs w-full bg-white"
+                                            />
+                                            <input
+                                                type="date"
+                                                value={data.approver_date}
+                                                onChange={(e) => setData('approver_date', e.target.value)}
+                                                className="input input-bordered input-xs w-full bg-white font-mono"
+                                            />
+                                        </div>
+
+                                        <SignaturePad
+                                            label="Tanda Tangan Digital Supervisor"
+                                            value={data.approver_signature}
+                                            onChange={(sig) => setData('approver_signature', sig)}
+                                        />
+
+                                        {!showRejectBox ? (
+                                            <div className="flex items-center gap-2 pt-1">
                                                 <button
-                                                    type="submit"
+                                                    type="button"
                                                     disabled={processing}
-                                                    className="btn btn-xs btn-error text-white"
+                                                    onClick={handleApprove}
+                                                    className="btn btn-xs btn-success text-white font-semibold"
                                                 >
-                                                    Konfirmasi Tolak
+                                                    Setujui (Approve)
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    onClick={() => setShowRejectBox(false)}
-                                                    className="btn btn-xs btn-ghost"
+                                                    onClick={() => setShowRejectBox(true)}
+                                                    className="btn btn-xs btn-error text-white font-semibold"
                                                 >
-                                                    Batal
+                                                    Tolak
                                                 </button>
                                             </div>
-                                        </form>
-                                    )}
-                                </div>
-                            ) : (
-                                <p className="text-slate-500 italic">Menunggu persetujuan Supervisor / Admin.</p>
-                            )}
+                                        ) : (
+                                            <form onSubmit={handleReject} className="space-y-2 pt-1">
+                                                <textarea
+                                                    rows={2}
+                                                    required
+                                                    value={data.rejection_reason}
+                                                    onChange={(e) => setData('rejection_reason', e.target.value)}
+                                                    placeholder="Alasan penolakan..."
+                                                    className="textarea textarea-bordered textarea-xs w-full bg-white"
+                                                />
+                                                {errors.rejection_reason && (
+                                                    <span className="text-error text-[11px] block">
+                                                        {errors.rejection_reason}
+                                                    </span>
+                                                )}
+                                                <div className="flex gap-2">
+                                                    <button
+                                                        type="submit"
+                                                        disabled={processing}
+                                                        className="btn btn-xs btn-error text-white"
+                                                    >
+                                                        Konfirmasi Tolak
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setShowRejectBox(false)}
+                                                        className="btn btn-xs btn-ghost"
+                                                    >
+                                                        Batal
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div className="py-6 text-center text-slate-400 italic">
+                                        Menunggu persetujuan Supervisor / Engineer
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -53,9 +53,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/calibrations', [SensorCalibrationController::class, 'index'])->name('calibrations.index');
     Route::get('/calibrations/create', [SensorCalibrationController::class, 'create'])->name('calibrations.create');
     Route::post('/calibrations', [SensorCalibrationController::class, 'store'])->name('calibrations.store');
+    Route::post('/calibrations/personnel', [SensorCalibrationController::class, 'storePersonnel'])->name('calibrations.personnel.store');
     Route::get('/calibrations/{calibration}', [SensorCalibrationController::class, 'show'])->name('calibrations.show');
     Route::get('/calibrations/{calibration}/edit', [SensorCalibrationController::class, 'edit'])->name('calibrations.edit');
-    Route::put('/calibrations/{calibration}', [SensorCalibrationController::class, 'update'])->name('calibrations.update');
+    Route::match(['put', 'post'], '/calibrations/{calibration}', [SensorCalibrationController::class, 'update'])->name('calibrations.update');
     Route::post('/calibrations/{calibration}/approve', [SensorCalibrationController::class, 'approve'])->name('calibrations.approve');
     Route::delete('/calibrations/{calibration}', [SensorCalibrationController::class, 'destroy'])->name('calibrations.destroy');
 
