@@ -1,4 +1,5 @@
 import CalibrationChart from '@/Components/Calibrations/CalibrationChart';
+import SignatureInput from '@/Components/Calibrations/SignatureInput';
 import CreatableSelect from '@/Components/CreatableSelect';
 import QrCodeWithLogo from '@/Components/QrCodeWithLogo';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
@@ -14,8 +15,6 @@ export default function Show({ calibration, supervisorOptions = [] }) {
     const user = auth.user;
     const canManage = user?.role === 'tkno_admin' || user?.role === 'tko';
     const [showRejectBox, setShowRejectBox] = useState(false);
-    const [uploadingSig, setUploadingSig] = useState(false);
-    const [sigUploadError, setSigUploadError] = useState('');
 
     const [supervisorList, setSupervisorList] = useState(() =>
         supervisorOptions.map((s) => ({
@@ -64,47 +63,21 @@ export default function Show({ calibration, supervisorOptions = [] }) {
             .catch((err) => console.error('Failed to save supervisor', err));
     };
 
-    const handleUploadSupervisorSignature = async (file) => {
-        if (!file) return;
-        const name = (data.approver_name || '').trim();
-        if (!name) {
-            setSigUploadError('Pilih atau ketik Nama Supervisor terlebih dahulu sebelum upload TTD.');
-            return;
-        }
-        setSigUploadError('');
-        setUploadingSig(true);
-        try {
-            const formData = new FormData();
-            formData.append('role_type', 'supervisor');
-            formData.append('name', name);
-            if (data.approver_position) formData.append('position', data.approver_position);
-            formData.append('signature', file);
-
-            const res = await axios.post(route('calibrations.personnel.store'), formData, {
-                headers: { 'Content-Type': 'multipart/form-data' },
-            });
-            const saved = res.data?.personnel;
-            if (saved?.signature_url) {
-                const updatedEntry = {
-                    value: saved.name,
-                    label: saved.name,
-                    position: saved.position || data.approver_position,
-                    signature_url: saved.signature_url,
-                };
-                setSupervisorList((prev) => {
-                    const exists = prev.some((p) => p.label.toLowerCase() === saved.name.toLowerCase());
-                    return exists
-                        ? prev.map((p) => (p.label.toLowerCase() === saved.name.toLowerCase() ? updatedEntry : p))
-                        : [...prev, updatedEntry];
-                });
-                setData('approver_signature', saved.signature_url);
-            }
-        } catch (err) {
-            console.error('Failed to upload supervisor signature', err);
-            setSigUploadError('Gagal mengunggah gambar TTD (pastikan PNG/JPG maks 5 MB).');
-        } finally {
-            setUploadingSig(false);
-        }
+    const handleSupervisorSignatureSaved = (saved) => {
+        if (!saved?.signature_url) return;
+        const updatedEntry = {
+            value: saved.name,
+            label: saved.name,
+            position: saved.position || data.approver_position,
+            signature_url: saved.signature_url,
+        };
+        setSupervisorList((prev) => {
+            const exists = prev.some((p) => p.label.toLowerCase() === saved.name.toLowerCase());
+            return exists
+                ? prev.map((p) => (p.label.toLowerCase() === saved.name.toLowerCase() ? updatedEntry : p))
+                : [...prev, updatedEntry];
+        });
+        setData('approver_signature', saved.signature_url);
     };
 
     const refStandards = (Array.isArray(calibration.reference_standards) ? calibration.reference_standards : []).filter(
@@ -130,7 +103,7 @@ export default function Show({ calibration, supervisorOptions = [] }) {
                         rel="noreferrer"
                         className="text-[9px] text-primary hover:underline print:hidden"
                     >
-                        Lihat Gambar TTD ↗
+                        Buka TTD ↗
                     </a>
                 </div>
             );
@@ -466,42 +439,16 @@ export default function Show({ calibration, supervisorOptions = [] }) {
                                             />
                                         </div>
 
-                                        {/* Upload TTD Supervisor -> Auto QR */}
-                                        <div className="space-y-1.5">
-                                            <div className="flex items-center justify-between">
-                                                <label className="text-[11px] font-semibold text-slate-700">
-                                                    Upload Gambar TTD (Milik {data.approver_name || 'Supervisor'})
-                                                </label>
-                                                {uploadingSig && (
-                                                    <span className="text-[10px] text-primary">Mengunggah...</span>
-                                                )}
-                                            </div>
-                                            <input
-                                                type="file"
-                                                accept="image/*"
-                                                onChange={(e) => handleUploadSupervisorSignature(e.target.files?.[0])}
-                                                className="file-input file-input-bordered file-input-xs w-full bg-white"
-                                            />
-                                            {sigUploadError && (
-                                                <span className="text-error text-[11px] block">{sigUploadError}</span>
-                                            )}
-                                            {data.approver_signature && (
-                                                <div className="flex items-center gap-2.5 p-2 rounded-lg bg-white border border-slate-200">
-                                                    <QrCodeWithLogo url={data.approver_signature} size={72} />
-                                                    <div className="text-[10px] text-slate-600 space-y-0.5">
-                                                        <div className="font-bold text-emerald-700">QR TTD Siap</div>
-                                                        <a
-                                                            href={data.approver_signature}
-                                                            target="_blank"
-                                                            rel="noreferrer"
-                                                            className="text-primary hover:underline"
-                                                        >
-                                                            Lihat Gambar TTD ↗
-                                                        </a>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
+                                        {/* Upload TTD / Link URL Supervisor -> Auto QR */}
+                                        <SignatureInput
+                                            roleType="supervisor"
+                                            personName={data.approver_name}
+                                            personPosition={data.approver_position}
+                                            value={data.approver_signature}
+                                            externalError={errors.approver_signature}
+                                            compact
+                                            onSaved={handleSupervisorSignatureSaved}
+                                        />
 
                                         {!showRejectBox ? (
                                             <div className="flex items-center gap-2 pt-1">

@@ -70,8 +70,8 @@ class SensorCalibrationController extends Controller
                 $validated['uut_photo_path'] = $uutPhoto->store('calibrations', 'public');
             }
 
-            $this->syncPersonnel('calibrator', $validated['calibrator_name'] ?? null, $validated['calibrator_position'] ?? null);
-            $this->syncPersonnel('supervisor', $validated['approver_name'] ?? null, $validated['approver_position'] ?? null);
+            $this->syncPersonnel('calibrator', $validated['calibrator_name'] ?? null, $validated['calibrator_position'] ?? null, $validated['calibrator_signature'] ?? null);
+            $this->syncPersonnel('supervisor', $validated['approver_name'] ?? null, $validated['approver_position'] ?? null, $validated['approver_signature'] ?? null);
 
             return SensorCalibration::create($validated);
         });
@@ -131,8 +131,8 @@ class SensorCalibrationController extends Controller
             $validated['uut_photo_path'] = $uutPhoto->store('calibrations', 'public');
         }
 
-        $this->syncPersonnel('calibrator', $validated['calibrator_name'] ?? null, $validated['calibrator_position'] ?? null);
-        $this->syncPersonnel('supervisor', $validated['approver_name'] ?? null, $validated['approver_position'] ?? null);
+        $this->syncPersonnel('calibrator', $validated['calibrator_name'] ?? null, $validated['calibrator_position'] ?? null, $validated['calibrator_signature'] ?? null);
+        $this->syncPersonnel('supervisor', $validated['approver_name'] ?? null, $validated['approver_position'] ?? null, $validated['approver_signature'] ?? null);
 
         $calibration->update($validated);
 
@@ -159,7 +159,7 @@ class SensorCalibrationController extends Controller
             'approver_name.required' => 'Nama Supervisor / Engineer wajib diisi.',
         ]);
 
-        $this->syncPersonnel('supervisor', $validated['approver_name'], $validated['approver_position'] ?? null);
+        $this->syncPersonnel('supervisor', $validated['approver_name'], $validated['approver_position'] ?? null, $validated['approver_signature'] ?? null);
 
         if ($validated['action'] === 'approve') {
             $calibration->update([
@@ -195,6 +195,10 @@ class SensorCalibrationController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'position' => ['nullable', 'string', 'max:255'],
             'signature' => ['nullable', 'file', 'image', 'max:5120'],
+            'signature_url' => ['nullable', 'url', 'max:2000'],
+        ], [
+            'signature.image' => 'File TTD harus berupa gambar (PNG/JPG/WEBP).',
+            'signature_url.url' => 'Format link TTD tidak valid. Pastikan diawali https:// atau http://.',
         ]);
 
         $cleanName = trim($validated['name']);
@@ -214,6 +218,11 @@ class SensorCalibrationController extends Controller
                 Storage::disk('public')->delete($personnel->signature_path);
             }
             $personnel->signature_path = $request->file('signature')->store('signatures', 'public');
+        } elseif (!empty($validated['signature_url'])) {
+            if ($personnel->signature_path && !str_starts_with($personnel->signature_path, 'http')) {
+                Storage::disk('public')->delete($personnel->signature_path);
+            }
+            $personnel->signature_path = trim($validated['signature_url']);
         }
 
         $personnel->save();
@@ -262,7 +271,7 @@ class SensorCalibrationController extends Controller
         return $code;
     }
 
-    private function syncPersonnel(string $roleType, ?string $name, ?string $position = null): void
+    private function syncPersonnel(string $roleType, ?string $name, ?string $position = null, ?string $signature = null): void
     {
         $cleanName = trim((string) $name);
         if ($cleanName === '') {
@@ -270,19 +279,35 @@ class SensorCalibrationController extends Controller
         }
 
         $cleanPos = trim((string) $position);
+        $cleanSig = trim((string) $signature);
+        $isExternalUrl = $cleanSig !== ''
+            && (str_starts_with($cleanSig, 'http://') || str_starts_with($cleanSig, 'https://'))
+            && !str_contains($cleanSig, '/storage/signatures/');
+
         $existing = CalibrationPersonnel::where('role_type', $roleType)
             ->where('name', $cleanName)
             ->first();
 
         if ($existing) {
+            $updates = [];
             if ($cleanPos !== '' && $existing->position !== $cleanPos) {
-                $existing->update(['position' => $cleanPos]);
+                $updates['position'] = $cleanPos;
+            }
+            if ($isExternalUrl && $existing->signature_path !== $cleanSig) {
+                if ($existing->signature_path && !str_starts_with($existing->signature_path, 'http')) {
+                    Storage::disk('public')->delete($existing->signature_path);
+                }
+                $updates['signature_path'] = $cleanSig;
+            }
+            if (!empty($updates)) {
+                $existing->update($updates);
             }
         } else {
             CalibrationPersonnel::create([
                 'role_type' => $roleType,
                 'name' => $cleanName,
                 'position' => $cleanPos !== '' ? $cleanPos : null,
+                'signature_path' => $isExternalUrl ? $cleanSig : null,
             ]);
         }
     }
@@ -383,7 +408,7 @@ class SensorCalibrationController extends Controller
         ], [
             'tag_number.required' => 'Tag Number wajib diisi.',
             'calibrator_name.required' => 'Nama Calibrator / Technician wajib diisi.',
-            'calibrator_signature.required' => 'Tanda tangan (upload TTD) Calibrator wajib diunggah.',
+            'calibrator_signature.required' => 'TTD Calibrator (upload gambar atau link URL) wajib diisi.',
         ]);
     }
 }

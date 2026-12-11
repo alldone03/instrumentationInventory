@@ -1,7 +1,7 @@
 import CameraCapture from '@/Components/CameraCapture';
 import CreatableSelect from '@/Components/CreatableSelect';
-import QrCodeWithLogo from '@/Components/QrCodeWithLogo';
 import CalibrationChart from './CalibrationChart';
+import SignatureInput from './SignatureInput';
 import { Link, useForm } from '@inertiajs/react';
 import axios from 'axios';
 import { useEffect, useState } from 'react';
@@ -94,8 +94,6 @@ export default function CalibrationForm({
     const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
     const [uutPhotoPreview, setUutPhotoPreview] = useState(calibration?.uut_photo_url || null);
     const [clientError, setClientError] = useState('');
-    const [uploadingRole, setUploadingRole] = useState(null);
-    const [sigUploadError, setSigUploadError] = useState({ calibrator: '', supervisor: '' });
 
     // Dynamic creatable option lists
     const [calibratorList, setCalibratorList] = useState(() => toSelectOptions(calibratorOptions));
@@ -163,67 +161,31 @@ export default function CalibrationForm({
             .catch((err) => console.error('Failed to save personnel', err));
     };
 
-    const handleUploadPersonnelSignature = async (roleType, file) => {
-        if (!file) return;
-        const personName = (roleType === 'calibrator' ? data.calibrator_name : data.approver_name || '').trim();
-        const personPos = (roleType === 'calibrator' ? data.calibrator_position : data.approver_position || '').trim();
-
-        if (!personName) {
-            setSigUploadError((prev) => ({
-                ...prev,
-                [roleType]: 'Pilih atau ketik Nama Lengkap terlebih dahulu sebelum upload TTD.',
-            }));
-            return;
-        }
-
-        setSigUploadError((prev) => ({ ...prev, [roleType]: '' }));
-        setUploadingRole(roleType);
-
-        try {
-            const formData = new FormData();
-            formData.append('role_type', roleType);
-            formData.append('name', personName);
-            if (personPos) formData.append('position', personPos);
-            formData.append('signature', file);
-
-            const res = await axios.post(route('calibrations.personnel.store'), formData, {
-                headers: { 'Content-Type': 'multipart/form-data' },
+    const handlePersonnelSignatureSaved = (roleType, saved) => {
+        if (!saved?.signature_url) return;
+        const personPos = roleType === 'calibrator' ? data.calibrator_position : data.approver_position;
+        const updatedEntry = {
+            value: saved.name,
+            label: saved.name,
+            position: saved.position || personPos || '',
+            signature_url: saved.signature_url,
+        };
+        if (roleType === 'calibrator') {
+            setCalibratorList((prev) => {
+                const exists = prev.some((p) => p.label.toLowerCase() === saved.name.toLowerCase());
+                return exists
+                    ? prev.map((p) => (p.label.toLowerCase() === saved.name.toLowerCase() ? updatedEntry : p))
+                    : [...prev, updatedEntry];
             });
-
-            const saved = res.data?.personnel;
-            if (saved?.signature_url) {
-                const updatedEntry = {
-                    value: saved.name,
-                    label: saved.name,
-                    position: saved.position || personPos,
-                    signature_url: saved.signature_url,
-                };
-                if (roleType === 'calibrator') {
-                    setCalibratorList((prev) => {
-                        const exists = prev.some((p) => p.label.toLowerCase() === saved.name.toLowerCase());
-                        return exists
-                            ? prev.map((p) => (p.label.toLowerCase() === saved.name.toLowerCase() ? updatedEntry : p))
-                            : [...prev, updatedEntry];
-                    });
-                    setData('calibrator_signature', saved.signature_url);
-                } else {
-                    setSupervisorList((prev) => {
-                        const exists = prev.some((p) => p.label.toLowerCase() === saved.name.toLowerCase());
-                        return exists
-                            ? prev.map((p) => (p.label.toLowerCase() === saved.name.toLowerCase() ? updatedEntry : p))
-                            : [...prev, updatedEntry];
-                    });
-                    setData('approver_signature', saved.signature_url);
-                }
-            }
-        } catch (err) {
-            console.error('Failed to upload signature', err);
-            setSigUploadError((prev) => ({
-                ...prev,
-                [roleType]: 'Gagal mengunggah gambar TTD (pastikan format PNG/JPG maksimal 5 MB).',
-            }));
-        } finally {
-            setUploadingRole(null);
+            setData('calibrator_signature', saved.signature_url);
+        } else {
+            setSupervisorList((prev) => {
+                const exists = prev.some((p) => p.label.toLowerCase() === saved.name.toLowerCase());
+                return exists
+                    ? prev.map((p) => (p.label.toLowerCase() === saved.name.toLowerCase() ? updatedEntry : p))
+                    : [...prev, updatedEntry];
+            });
+            setData('approver_signature', saved.signature_url);
         }
     };
 
@@ -375,7 +337,7 @@ export default function CalibrationForm({
             return;
         }
         if (!isEdit && !data.calibrator_signature) {
-            setClientError('TTD Calibrator wajib diunggah terlebih dahulu.');
+            setClientError('TTD Calibrator (upload gambar atau link URL) wajib diisi terlebih dahulu.');
             return;
         }
 
@@ -1017,56 +979,17 @@ export default function CalibrationForm({
                             </div>
                         </div>
 
-                        {/* Upload TTD & Auto QR Code (Calibrator) */}
-                        <div className="pt-2 border-t border-slate-200 space-y-2">
-                            <div className="flex items-center justify-between">
-                                <label className="text-xs font-semibold text-slate-700">
-                                    Upload Gambar TTD (Milik {data.calibrator_name || 'Nama Lengkap'}){' '}
-                                    {!isEdit && <span className="text-error">*</span>}
-                                </label>
-                                {uploadingRole === 'calibrator' && (
-                                    <span className="text-[11px] text-primary font-medium flex items-center gap-1">
-                                        <span className="loading loading-spinner loading-xs" /> Mengunggah...
-                                    </span>
-                                )}
-                            </div>
-                            <input
-                                type="file"
-                                accept="image/*"
-                                onChange={(e) => handleUploadPersonnelSignature('calibrator', e.target.files?.[0])}
-                                className="file-input file-input-bordered file-input-xs w-full bg-white text-xs"
+                        {/* Upload TTD / Link URL & Auto QR Code (Calibrator) */}
+                        <div className="pt-2 border-t border-slate-200">
+                            <SignatureInput
+                                roleType="calibrator"
+                                personName={data.calibrator_name}
+                                personPosition={data.calibrator_position}
+                                value={data.calibrator_signature}
+                                required={!isEdit}
+                                externalError={errors.calibrator_signature}
+                                onSaved={(saved) => handlePersonnelSignatureSaved('calibrator', saved)}
                             />
-                            {(sigUploadError.calibrator || errors.calibrator_signature) && (
-                                <span className="text-error text-xs block">
-                                    {sigUploadError.calibrator || errors.calibrator_signature}
-                                </span>
-                            )}
-
-                            {data.calibrator_signature && (
-                                <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white border border-slate-200">
-                                    <QrCodeWithLogo
-                                        url={data.calibrator_signature}
-                                        size={92}
-                                        title="Scan atau klik QR untuk melihat gambar TTD Calibrator"
-                                    />
-                                    <div className="text-[11px] space-y-1 min-w-0 flex-1">
-                                        <div className="font-bold text-emerald-700">
-                                            QR Code TTD Tersimpan
-                                        </div>
-                                        <p className="text-slate-500 leading-snug">
-                                            TTD tersimpan otomatis untuk <b>{data.calibrator_name}</b>. Scan QR atau klik link di bawah untuk melihat gambar TTD.
-                                        </p>
-                                        <a
-                                            href={data.calibrator_signature}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="text-primary font-semibold hover:underline inline-block"
-                                        >
-                                            Lihat Gambar TTD ↗
-                                        </a>
-                                    </div>
-                                </div>
-                            )}
                         </div>
                     </div>
 
@@ -1148,55 +1071,16 @@ export default function CalibrationForm({
                             </div>
                         </div>
 
-                        {/* Upload TTD & Auto QR Code (Supervisor) */}
-                        <div className="pt-2 border-t border-slate-200 space-y-2">
-                            <div className="flex items-center justify-between">
-                                <label className="text-xs font-semibold text-slate-700">
-                                    Upload Gambar TTD (Milik {data.approver_name || 'Supervisor'})
-                                </label>
-                                {uploadingRole === 'supervisor' && (
-                                    <span className="text-[11px] text-primary font-medium flex items-center gap-1">
-                                        <span className="loading loading-spinner loading-xs" /> Mengunggah...
-                                    </span>
-                                )}
-                            </div>
-                            <input
-                                type="file"
-                                accept="image/*"
-                                onChange={(e) => handleUploadPersonnelSignature('supervisor', e.target.files?.[0])}
-                                className="file-input file-input-bordered file-input-xs w-full bg-white text-xs"
+                        {/* Upload TTD / Link URL & Auto QR Code (Supervisor) */}
+                        <div className="pt-2 border-t border-slate-200">
+                            <SignatureInput
+                                roleType="supervisor"
+                                personName={data.approver_name}
+                                personPosition={data.approver_position}
+                                value={data.approver_signature}
+                                externalError={errors.approver_signature}
+                                onSaved={(saved) => handlePersonnelSignatureSaved('supervisor', saved)}
                             />
-                            {(sigUploadError.supervisor || errors.approver_signature) && (
-                                <span className="text-error text-xs block">
-                                    {sigUploadError.supervisor || errors.approver_signature}
-                                </span>
-                            )}
-
-                            {data.approver_signature && (
-                                <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white border border-slate-200">
-                                    <QrCodeWithLogo
-                                        url={data.approver_signature}
-                                        size={92}
-                                        title="Scan atau klik QR untuk melihat gambar TTD Supervisor"
-                                    />
-                                    <div className="text-[11px] space-y-1 min-w-0 flex-1">
-                                        <div className="font-bold text-emerald-700">
-                                            QR Code TTD Tersimpan
-                                        </div>
-                                        <p className="text-slate-500 leading-snug">
-                                            TTD tersimpan otomatis untuk <b>{data.approver_name}</b>. Scan QR atau klik link di bawah untuk melihat gambar TTD.
-                                        </p>
-                                        <a
-                                            href={data.approver_signature}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="text-primary font-semibold hover:underline inline-block"
-                                        >
-                                            Lihat Gambar TTD ↗
-                                        </a>
-                                    </div>
-                                </div>
-                            )}
                         </div>
                     </div>
                 </div>
