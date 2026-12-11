@@ -194,20 +194,32 @@ class SensorCalibrationController extends Controller
             'role_type' => ['required', 'in:calibrator,supervisor'],
             'name' => ['required', 'string', 'max:255'],
             'position' => ['nullable', 'string', 'max:255'],
+            'signature' => ['nullable', 'file', 'image', 'max:5120'],
         ]);
 
-        $personnel = CalibrationPersonnel::updateOrCreate(
-            [
-                'role_type' => $validated['role_type'],
-                'name' => trim($validated['name']),
-            ],
-            [
-                'position' => trim((string) ($validated['position'] ?? '')) ?: null,
-            ]
-        );
+        $cleanName = trim($validated['name']);
+        $cleanPos = trim((string) ($validated['position'] ?? ''));
+
+        $personnel = CalibrationPersonnel::firstOrNew([
+            'role_type' => $validated['role_type'],
+            'name' => $cleanName,
+        ]);
+
+        if ($cleanPos !== '') {
+            $personnel->position = $cleanPos;
+        }
+
+        if ($request->hasFile('signature')) {
+            if ($personnel->signature_path && !str_starts_with($personnel->signature_path, 'http')) {
+                Storage::disk('public')->delete($personnel->signature_path);
+            }
+            $personnel->signature_path = $request->file('signature')->store('signatures', 'public');
+        }
+
+        $personnel->save();
 
         return response()->json([
-            'personnel' => $personnel,
+            'personnel' => $personnel->fresh(),
         ]);
     }
 
@@ -279,12 +291,12 @@ class SensorCalibrationController extends Controller
     {
         $calibrators = CalibrationPersonnel::where('role_type', 'calibrator')
             ->orderBy('name')
-            ->get(['id', 'name', 'position'])
+            ->get(['id', 'name', 'position', 'signature_path'])
             ->toArray();
 
         $supervisors = CalibrationPersonnel::where('role_type', 'supervisor')
             ->orderBy('name')
-            ->get(['id', 'name', 'position'])
+            ->get(['id', 'name', 'position', 'signature_path'])
             ->toArray();
 
         $refNames = SensorCalibration::whereNotNull('reference_standards')
@@ -371,7 +383,7 @@ class SensorCalibrationController extends Controller
         ], [
             'tag_number.required' => 'Tag Number wajib diisi.',
             'calibrator_name.required' => 'Nama Calibrator / Technician wajib diisi.',
-            'calibrator_signature.required' => 'Tanda tangan digital Calibrator wajib ditandatangani.',
+            'calibrator_signature.required' => 'Tanda tangan (upload TTD) Calibrator wajib diunggah.',
         ]);
     }
 }

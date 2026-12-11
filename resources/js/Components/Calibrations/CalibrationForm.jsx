@@ -1,6 +1,6 @@
 import CameraCapture from '@/Components/CameraCapture';
 import CreatableSelect from '@/Components/CreatableSelect';
-import SignaturePad from '@/Components/SignaturePad';
+import QrCodeWithLogo from '@/Components/QrCodeWithLogo';
 import CalibrationChart from './CalibrationChart';
 import { Link, useForm } from '@inertiajs/react';
 import axios from 'axios';
@@ -70,7 +70,12 @@ const toSelectOptions = (list = []) =>
     list.map((v) =>
         typeof v === 'string'
             ? { value: v, label: v }
-            : { value: v.name, label: v.name, position: v.position || '' }
+            : {
+                  value: v.name,
+                  label: v.name,
+                  position: v.position || '',
+                  signature_url: v.signature_url || '',
+              }
     );
 
 export default function CalibrationForm({
@@ -89,6 +94,8 @@ export default function CalibrationForm({
     const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
     const [uutPhotoPreview, setUutPhotoPreview] = useState(calibration?.uut_photo_url || null);
     const [clientError, setClientError] = useState('');
+    const [uploadingRole, setUploadingRole] = useState(null);
+    const [sigUploadError, setSigUploadError] = useState({ calibrator: '', supervisor: '' });
 
     // Dynamic creatable option lists
     const [calibratorList, setCalibratorList] = useState(() => toSelectOptions(calibratorOptions));
@@ -154,6 +161,70 @@ export default function CalibrationForm({
                 position,
             })
             .catch((err) => console.error('Failed to save personnel', err));
+    };
+
+    const handleUploadPersonnelSignature = async (roleType, file) => {
+        if (!file) return;
+        const personName = (roleType === 'calibrator' ? data.calibrator_name : data.approver_name || '').trim();
+        const personPos = (roleType === 'calibrator' ? data.calibrator_position : data.approver_position || '').trim();
+
+        if (!personName) {
+            setSigUploadError((prev) => ({
+                ...prev,
+                [roleType]: 'Pilih atau ketik Nama Lengkap terlebih dahulu sebelum upload TTD.',
+            }));
+            return;
+        }
+
+        setSigUploadError((prev) => ({ ...prev, [roleType]: '' }));
+        setUploadingRole(roleType);
+
+        try {
+            const formData = new FormData();
+            formData.append('role_type', roleType);
+            formData.append('name', personName);
+            if (personPos) formData.append('position', personPos);
+            formData.append('signature', file);
+
+            const res = await axios.post(route('calibrations.personnel.store'), formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+            });
+
+            const saved = res.data?.personnel;
+            if (saved?.signature_url) {
+                const updatedEntry = {
+                    value: saved.name,
+                    label: saved.name,
+                    position: saved.position || personPos,
+                    signature_url: saved.signature_url,
+                };
+                if (roleType === 'calibrator') {
+                    setCalibratorList((prev) => {
+                        const exists = prev.some((p) => p.label.toLowerCase() === saved.name.toLowerCase());
+                        return exists
+                            ? prev.map((p) => (p.label.toLowerCase() === saved.name.toLowerCase() ? updatedEntry : p))
+                            : [...prev, updatedEntry];
+                    });
+                    setData('calibrator_signature', saved.signature_url);
+                } else {
+                    setSupervisorList((prev) => {
+                        const exists = prev.some((p) => p.label.toLowerCase() === saved.name.toLowerCase());
+                        return exists
+                            ? prev.map((p) => (p.label.toLowerCase() === saved.name.toLowerCase() ? updatedEntry : p))
+                            : [...prev, updatedEntry];
+                    });
+                    setData('approver_signature', saved.signature_url);
+                }
+            }
+        } catch (err) {
+            console.error('Failed to upload signature', err);
+            setSigUploadError((prev) => ({
+                ...prev,
+                [roleType]: 'Gagal mengunggah gambar TTD (pastikan format PNG/JPG maksimal 5 MB).',
+            }));
+        } finally {
+            setUploadingRole(null);
+        }
     };
 
     const recomputeMetrics = (nextPoints, nextTolerance, nextLrv, nextUrv) => {
@@ -304,7 +375,7 @@ export default function CalibrationForm({
             return;
         }
         if (!isEdit && !data.calibrator_signature) {
-            setClientError('Tanda tangan digital Calibrator wajib ditandatangani terlebih dahulu.');
+            setClientError('TTD Calibrator wajib diunggah terlebih dahulu.');
             return;
         }
 
@@ -390,164 +461,167 @@ export default function CalibrationForm({
                 </div>
             </div>
 
-            {/* 1. IDENTITAS PERALATAN (UUT) */}
+            {/* 1. IDENTITAS PERALATAN (UUT) + FOTO UUT DI SEBELAH KANAN */}
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-2">
                     1. Identitas Peralatan (Unit Under Test - UUT)
                 </h3>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Tag Number <span className="text-error">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={data.tag_number ?? ''}
-                            onChange={(e) => setData('tag_number', e.target.value)}
-                            placeholder="e.g. PT-104A"
-                            className="input input-bordered input-sm w-full font-mono text-xs"
-                        />
-                        {errors.tag_number && (
-                            <span className="text-error text-xs">{errors.tag_number}</span>
-                        )}
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Lokasi / Area Pemasangan
-                        </label>
-                        <CreatableSelect
-                            options={locList}
-                            value={data.location ? { value: data.location, label: data.location } : null}
-                            onChange={(opt) => setData('location', opt ? opt.label : '')}
-                            onCreateOption={(newOpt) => {
-                                setLocList((prev) => [...prev, { value: newOpt.label, label: newOpt.label }]);
-                                setData('location', newOpt.label);
-                            }}
-                            placeholder="Pilih atau ketik lokasi..."
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Pabrikan / Merk
-                        </label>
-                        <CreatableSelect
-                            options={mfgList}
-                            value={data.manufacturer ? { value: data.manufacturer, label: data.manufacturer } : null}
-                            onChange={(opt) => setData('manufacturer', opt ? opt.label : '')}
-                            onCreateOption={(newOpt) => {
-                                setMfgList((prev) => [...prev, { value: newOpt.label, label: newOpt.label }]);
-                                setData('manufacturer', newOpt.label);
-                            }}
-                            placeholder="Pilih atau ketik merk..."
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Model / Tipe
-                        </label>
-                        <CreatableSelect
-                            options={mdlList}
-                            value={data.model_type ? { value: data.model_type, label: data.model_type } : null}
-                            onChange={(opt) => setData('model_type', opt ? opt.label : '')}
-                            onCreateOption={(newOpt) => {
-                                setMdlList((prev) => [...prev, { value: newOpt.label, label: newOpt.label }]);
-                                setData('model_type', newOpt.label);
-                            }}
-                            placeholder="Pilih atau ketik model..."
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Rentang Ukur (LRV - URV &amp; Unit)
-                        </label>
-                        <div className="flex items-center gap-1.5">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                    {/* Left: UUT Fields */}
+                    <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Tag Number <span className="text-error">*</span>
+                            </label>
                             <input
                                 type="text"
-                                value={data.lrv ?? ''}
-                                onChange={(e) => handleRangeOrToleranceChange('lrv', e.target.value)}
-                                placeholder="LRV"
+                                required
+                                value={data.tag_number ?? ''}
+                                onChange={(e) => setData('tag_number', e.target.value)}
+                                placeholder="e.g. PT-105"
                                 className="input input-bordered input-sm w-full font-mono text-xs"
                             />
-                            <span className="text-xs text-slate-400">-</span>
+                            {errors.tag_number && (
+                                <span className="text-error text-xs">{errors.tag_number}</span>
+                            )}
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Lokasi / Area Pemasangan
+                            </label>
+                            <CreatableSelect
+                                options={locList}
+                                value={data.location ? { value: data.location, label: data.location } : null}
+                                onChange={(opt) => setData('location', opt ? opt.label : '')}
+                                onCreateOption={(newOpt) => {
+                                    setLocList((prev) => [...prev, { value: newOpt.label, label: newOpt.label }]);
+                                    setData('location', newOpt.label);
+                                }}
+                                placeholder="Pilih atau ketik lokasi..."
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Pabrikan / Merk
+                            </label>
+                            <CreatableSelect
+                                options={mfgList}
+                                value={data.manufacturer ? { value: data.manufacturer, label: data.manufacturer } : null}
+                                onChange={(opt) => setData('manufacturer', opt ? opt.label : '')}
+                                onCreateOption={(newOpt) => {
+                                    setMfgList((prev) => [...prev, { value: newOpt.label, label: newOpt.label }]);
+                                    setData('manufacturer', newOpt.label);
+                                }}
+                                placeholder="Pilih atau ketik merk..."
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Model / Tipe
+                            </label>
+                            <CreatableSelect
+                                options={mdlList}
+                                value={data.model_type ? { value: data.model_type, label: data.model_type } : null}
+                                onChange={(opt) => setData('model_type', opt ? opt.label : '')}
+                                onCreateOption={(newOpt) => {
+                                    setMdlList((prev) => [...prev, { value: newOpt.label, label: newOpt.label }]);
+                                    setData('model_type', newOpt.label);
+                                }}
+                                placeholder="Pilih atau ketik model..."
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Rentang Ukur (LRV - URV &amp; Unit)
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                                <input
+                                    type="text"
+                                    value={data.lrv ?? ''}
+                                    onChange={(e) => handleRangeOrToleranceChange('lrv', e.target.value)}
+                                    placeholder="LRV"
+                                    className="input input-bordered input-sm w-full font-mono text-xs"
+                                />
+                                <span className="text-xs text-slate-400">-</span>
+                                <input
+                                    type="text"
+                                    value={data.urv ?? ''}
+                                    onChange={(e) => handleRangeOrToleranceChange('urv', e.target.value)}
+                                    placeholder="URV"
+                                    className="input input-bordered input-sm w-full font-mono text-xs"
+                                />
+                                <input
+                                    type="text"
+                                    value={data.range_unit ?? ''}
+                                    onChange={(e) => setData('range_unit', e.target.value)}
+                                    placeholder="bar"
+                                    className="input input-bordered input-sm w-20 font-mono text-xs"
+                                />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Sinyal Output
+                            </label>
                             <input
                                 type="text"
-                                value={data.urv ?? ''}
-                                onChange={(e) => handleRangeOrToleranceChange('urv', e.target.value)}
-                                placeholder="URV"
+                                value={data.output_signal ?? ''}
+                                onChange={(e) => setData('output_signal', e.target.value)}
                                 className="input input-bordered input-sm w-full font-mono text-xs"
                             />
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Tanggal Kalibrasi
+                            </label>
                             <input
-                                type="text"
-                                value={data.range_unit ?? ''}
-                                onChange={(e) => setData('range_unit', e.target.value)}
-                                placeholder="bar"
-                                className="input input-bordered input-sm w-20 font-mono text-xs"
+                                type="date"
+                                value={data.calibration_date ?? ''}
+                                onChange={(e) => setData('calibration_date', e.target.value)}
+                                className="input input-bordered input-sm w-full font-mono text-xs"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Toleransi Diizinkan (± %)
+                            </label>
+                            <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={data.tolerance_percent ?? 0.5}
+                                onChange={(e) => handleRangeOrToleranceChange('tolerance_percent', e.target.value)}
+                                className="input input-bordered input-sm w-full font-mono text-xs"
                             />
                         </div>
                     </div>
 
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Sinyal Output
-                        </label>
-                        <input
-                            type="text"
-                            value={data.output_signal ?? ''}
-                            onChange={(e) => setData('output_signal', e.target.value)}
-                            className="input input-bordered input-sm w-full font-mono text-xs"
+                    {/* Right: Foto Peralatan / UUT (di sebelah kanan Tag Number, Lokasi, Pabrikan) */}
+                    <div className="lg:col-span-4 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200">
+                        <CameraCapture
+                            label="Foto Peralatan / Unit Under Test (UUT)"
+                            optional={true}
+                            helperText="Ambil foto langsung dari kamera di website atau unggah foto sensor/nameplate."
+                            previewUrl={uutPhotoPreview}
+                            onCapture={(file, url) => {
+                                setData((prev) => ({ ...prev, uut_photo: file, remove_uut_photo: false }));
+                                setUutPhotoPreview(url);
+                            }}
+                            onRemove={() => {
+                                setData((prev) => ({ ...prev, uut_photo: null, remove_uut_photo: true }));
+                                setUutPhotoPreview(null);
+                            }}
+                            error={errors.uut_photo}
                         />
                     </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Tanggal Kalibrasi
-                        </label>
-                        <input
-                            type="date"
-                            value={data.calibration_date ?? ''}
-                            onChange={(e) => setData('calibration_date', e.target.value)}
-                            className="input input-bordered input-sm w-full font-mono text-xs"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Toleransi Diizinkan (± %)
-                        </label>
-                        <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={data.tolerance_percent ?? 0.5}
-                            onChange={(e) => handleRangeOrToleranceChange('tolerance_percent', e.target.value)}
-                            className="input input-bordered input-sm w-full font-mono text-xs"
-                        />
-                    </div>
-                </div>
-
-                {/* Foto UUT (Kamera di Website atau Upload File) */}
-                <div className="pt-2 border-t border-slate-100">
-                    <CameraCapture
-                        label="Foto Peralatan / Unit Under Test (UUT)"
-                        optional={true}
-                        helperText="Ambil foto langsung dari kamera atau unggah foto sensor/nameplate (opsional)."
-                        previewUrl={uutPhotoPreview}
-                        onCapture={(file, url) => {
-                            setData((prev) => ({ ...prev, uut_photo: file, remove_uut_photo: false }));
-                            setUutPhotoPreview(url);
-                        }}
-                        onRemove={() => {
-                            setData((prev) => ({ ...prev, uut_photo: null, remove_uut_photo: true }));
-                            setUutPhotoPreview(null);
-                        }}
-                        error={errors.uut_photo}
-                    />
                 </div>
             </div>
 
@@ -881,7 +955,11 @@ export default function CalibrationForm({
                                 }
                                 onChange={(opt) => {
                                     if (!opt) {
-                                        setData('calibrator_name', '');
+                                        setData((prev) => ({
+                                            ...prev,
+                                            calibrator_name: '',
+                                            calibrator_signature: '',
+                                        }));
                                         return;
                                     }
                                     const found = calibratorList.find((c) => c.label === opt.label);
@@ -889,6 +967,7 @@ export default function CalibrationForm({
                                         ...prev,
                                         calibrator_name: opt.label,
                                         calibrator_position: found?.position || prev.calibrator_position,
+                                        calibrator_signature: found?.signature_url || '',
                                     }));
                                 }}
                                 onCreateOption={(newOpt) => {
@@ -896,9 +975,14 @@ export default function CalibrationForm({
                                         value: newOpt.label,
                                         label: newOpt.label,
                                         position: data.calibrator_position || '',
+                                        signature_url: '',
                                     };
                                     setCalibratorList((prev) => [...prev, entry]);
-                                    setData('calibrator_name', newOpt.label);
+                                    setData((prev) => ({
+                                        ...prev,
+                                        calibrator_name: newOpt.label,
+                                        calibrator_signature: '',
+                                    }));
                                     persistPersonnelOption('calibrator', newOpt.label, data.calibrator_position);
                                 }}
                                 placeholder="Pilih atau tambah nama calibrator..."
@@ -933,13 +1017,57 @@ export default function CalibrationForm({
                             </div>
                         </div>
 
-                        <SignaturePad
-                            label="Tanda Tangan Digital Calibrator"
-                            required={!isEdit}
-                            value={data.calibrator_signature}
-                            onChange={(sig) => setData('calibrator_signature', sig)}
-                            error={errors.calibrator_signature}
-                        />
+                        {/* Upload TTD & Auto QR Code (Calibrator) */}
+                        <div className="pt-2 border-t border-slate-200 space-y-2">
+                            <div className="flex items-center justify-between">
+                                <label className="text-xs font-semibold text-slate-700">
+                                    Upload Gambar TTD (Milik {data.calibrator_name || 'Nama Lengkap'}){' '}
+                                    {!isEdit && <span className="text-error">*</span>}
+                                </label>
+                                {uploadingRole === 'calibrator' && (
+                                    <span className="text-[11px] text-primary font-medium flex items-center gap-1">
+                                        <span className="loading loading-spinner loading-xs" /> Mengunggah...
+                                    </span>
+                                )}
+                            </div>
+                            <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => handleUploadPersonnelSignature('calibrator', e.target.files?.[0])}
+                                className="file-input file-input-bordered file-input-xs w-full bg-white text-xs"
+                            />
+                            {(sigUploadError.calibrator || errors.calibrator_signature) && (
+                                <span className="text-error text-xs block">
+                                    {sigUploadError.calibrator || errors.calibrator_signature}
+                                </span>
+                            )}
+
+                            {data.calibrator_signature && (
+                                <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white border border-slate-200">
+                                    <QrCodeWithLogo
+                                        url={data.calibrator_signature}
+                                        size={92}
+                                        title="Scan atau klik QR untuk melihat gambar TTD Calibrator"
+                                    />
+                                    <div className="text-[11px] space-y-1 min-w-0 flex-1">
+                                        <div className="font-bold text-emerald-700">
+                                            QR Code TTD Tersimpan
+                                        </div>
+                                        <p className="text-slate-500 leading-snug">
+                                            TTD tersimpan otomatis untuk <b>{data.calibrator_name}</b>. Scan QR atau klik link di bawah untuk melihat gambar TTD.
+                                        </p>
+                                        <a
+                                            href={data.calibrator_signature}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="text-primary font-semibold hover:underline inline-block"
+                                        >
+                                            Lihat Gambar TTD ↗
+                                        </a>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                     </div>
 
                     {/* Supervisor / Engineer */}
@@ -961,7 +1089,11 @@ export default function CalibrationForm({
                                 }
                                 onChange={(opt) => {
                                     if (!opt) {
-                                        setData('approver_name', '');
+                                        setData((prev) => ({
+                                            ...prev,
+                                            approver_name: '',
+                                            approver_signature: '',
+                                        }));
                                         return;
                                     }
                                     const found = supervisorList.find((s) => s.label === opt.label);
@@ -969,6 +1101,7 @@ export default function CalibrationForm({
                                         ...prev,
                                         approver_name: opt.label,
                                         approver_position: found?.position || prev.approver_position,
+                                        approver_signature: found?.signature_url || '',
                                     }));
                                 }}
                                 onCreateOption={(newOpt) => {
@@ -976,9 +1109,14 @@ export default function CalibrationForm({
                                         value: newOpt.label,
                                         label: newOpt.label,
                                         position: data.approver_position || '',
+                                        signature_url: '',
                                     };
                                     setSupervisorList((prev) => [...prev, entry]);
-                                    setData('approver_name', newOpt.label);
+                                    setData((prev) => ({
+                                        ...prev,
+                                        approver_name: newOpt.label,
+                                        approver_signature: '',
+                                    }));
                                     persistPersonnelOption('supervisor', newOpt.label, data.approver_position);
                                 }}
                                 placeholder="Pilih atau tambah nama supervisor..."
@@ -1010,13 +1148,56 @@ export default function CalibrationForm({
                             </div>
                         </div>
 
-                        <SignaturePad
-                            label="Tanda Tangan Digital Supervisor (Opsional saat input)"
-                            required={false}
-                            value={data.approver_signature}
-                            onChange={(sig) => setData('approver_signature', sig)}
-                            error={errors.approver_signature}
-                        />
+                        {/* Upload TTD & Auto QR Code (Supervisor) */}
+                        <div className="pt-2 border-t border-slate-200 space-y-2">
+                            <div className="flex items-center justify-between">
+                                <label className="text-xs font-semibold text-slate-700">
+                                    Upload Gambar TTD (Milik {data.approver_name || 'Supervisor'})
+                                </label>
+                                {uploadingRole === 'supervisor' && (
+                                    <span className="text-[11px] text-primary font-medium flex items-center gap-1">
+                                        <span className="loading loading-spinner loading-xs" /> Mengunggah...
+                                    </span>
+                                )}
+                            </div>
+                            <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => handleUploadPersonnelSignature('supervisor', e.target.files?.[0])}
+                                className="file-input file-input-bordered file-input-xs w-full bg-white text-xs"
+                            />
+                            {(sigUploadError.supervisor || errors.approver_signature) && (
+                                <span className="text-error text-xs block">
+                                    {sigUploadError.supervisor || errors.approver_signature}
+                                </span>
+                            )}
+
+                            {data.approver_signature && (
+                                <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white border border-slate-200">
+                                    <QrCodeWithLogo
+                                        url={data.approver_signature}
+                                        size={92}
+                                        title="Scan atau klik QR untuk melihat gambar TTD Supervisor"
+                                    />
+                                    <div className="text-[11px] space-y-1 min-w-0 flex-1">
+                                        <div className="font-bold text-emerald-700">
+                                            QR Code TTD Tersimpan
+                                        </div>
+                                        <p className="text-slate-500 leading-snug">
+                                            TTD tersimpan otomatis untuk <b>{data.approver_name}</b>. Scan QR atau klik link di bawah untuk melihat gambar TTD.
+                                        </p>
+                                        <a
+                                            href={data.approver_signature}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="text-primary font-semibold hover:underline inline-block"
+                                        >
+                                            Lihat Gambar TTD ↗
+                                        </a>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>

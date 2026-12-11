@@ -1,23 +1,33 @@
 import CalibrationChart from '@/Components/Calibrations/CalibrationChart';
 import CreatableSelect from '@/Components/CreatableSelect';
-import SignaturePad from '@/Components/SignaturePad';
+import QrCodeWithLogo from '@/Components/QrCodeWithLogo';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import { useState } from 'react';
+
+const isUrlSignature = (sig) =>
+    typeof sig === 'string' && (sig.startsWith('http://') || sig.startsWith('https://') || sig.startsWith('/'));
 
 export default function Show({ calibration, supervisorOptions = [] }) {
     const { auth } = usePage().props;
     const user = auth.user;
     const canManage = user?.role === 'tkno_admin' || user?.role === 'tko';
     const [showRejectBox, setShowRejectBox] = useState(false);
+    const [uploadingSig, setUploadingSig] = useState(false);
+    const [sigUploadError, setSigUploadError] = useState('');
 
     const [supervisorList, setSupervisorList] = useState(() =>
         supervisorOptions.map((s) => ({
             value: s.name,
             label: s.name,
             position: s.position || '',
+            signature_url: s.signature_url || '',
         }))
+    );
+
+    const initialSupervisorMatch = supervisorList.find(
+        (s) => s.label.toLowerCase() === (calibration.approver_name || user?.name || '').toLowerCase()
     );
 
     const { data, setData, post, processing, errors, transform } = useForm({
@@ -25,9 +35,10 @@ export default function Show({ calibration, supervisorOptions = [] }) {
         approver_name: calibration.approver_name || user?.name || '',
         approver_position:
             calibration.approver_position ||
+            initialSupervisorMatch?.position ||
             (user?.role === 'tkno_admin' ? 'Supervisor / Admin' : 'Supervisor / Engineer'),
         approver_date: calibration.approver_date || new Date().toISOString().slice(0, 10),
-        approver_signature: calibration.approver_signature || '',
+        approver_signature: calibration.approver_signature || initialSupervisorMatch?.signature_url || '',
         rejection_reason: '',
     });
 
@@ -53,10 +64,79 @@ export default function Show({ calibration, supervisorOptions = [] }) {
             .catch((err) => console.error('Failed to save supervisor', err));
     };
 
+    const handleUploadSupervisorSignature = async (file) => {
+        if (!file) return;
+        const name = (data.approver_name || '').trim();
+        if (!name) {
+            setSigUploadError('Pilih atau ketik Nama Supervisor terlebih dahulu sebelum upload TTD.');
+            return;
+        }
+        setSigUploadError('');
+        setUploadingSig(true);
+        try {
+            const formData = new FormData();
+            formData.append('role_type', 'supervisor');
+            formData.append('name', name);
+            if (data.approver_position) formData.append('position', data.approver_position);
+            formData.append('signature', file);
+
+            const res = await axios.post(route('calibrations.personnel.store'), formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+            });
+            const saved = res.data?.personnel;
+            if (saved?.signature_url) {
+                const updatedEntry = {
+                    value: saved.name,
+                    label: saved.name,
+                    position: saved.position || data.approver_position,
+                    signature_url: saved.signature_url,
+                };
+                setSupervisorList((prev) => {
+                    const exists = prev.some((p) => p.label.toLowerCase() === saved.name.toLowerCase());
+                    return exists
+                        ? prev.map((p) => (p.label.toLowerCase() === saved.name.toLowerCase() ? updatedEntry : p))
+                        : [...prev, updatedEntry];
+                });
+                setData('approver_signature', saved.signature_url);
+            }
+        } catch (err) {
+            console.error('Failed to upload supervisor signature', err);
+            setSigUploadError('Gagal mengunggah gambar TTD (pastikan PNG/JPG maks 5 MB).');
+        } finally {
+            setUploadingSig(false);
+        }
+    };
+
     const refStandards = (Array.isArray(calibration.reference_standards) ? calibration.reference_standards : []).filter(
         (r) => r && r.name && r.name.trim() !== ''
     );
     const testPoints = Array.isArray(calibration.test_points) ? calibration.test_points : [];
+
+    const renderSignatureDisplay = (sig, altLabel) => {
+        if (!sig) {
+            return <span className="text-[10px] text-slate-400 italic">Belum ada TTD</span>;
+        }
+        if (isUrlSignature(sig)) {
+            return (
+                <div className="flex flex-col items-center gap-1">
+                    <QrCodeWithLogo
+                        url={sig}
+                        size={86}
+                        title={`Scan QR atau klik untuk melihat ${altLabel}`}
+                    />
+                    <a
+                        href={sig}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[9px] text-primary hover:underline print:hidden"
+                    >
+                        Lihat Gambar TTD ↗
+                    </a>
+                </div>
+            );
+        }
+        return <img src={sig} alt={altLabel} className="max-h-20 max-w-full object-contain p-1 print:max-h-16" />;
+    };
 
     return (
         <AuthenticatedLayout>
@@ -120,7 +200,7 @@ export default function Show({ calibration, supervisorOptions = [] }) {
                 {/* Printable Sheet Body */}
                 <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4 print:p-3 print:rounded-none print:shadow-none print:border-slate-400 print:space-y-2">
                     {/* Header */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-300 pb-3 print:pb-2">
+                    <div className="flex flex-col sm:flex-row print:flex-row sm:items-center print:items-center justify-between gap-3 border-b border-slate-300 pb-3 print:pb-2">
                         <div className="flex items-center gap-3">
                             <img src="/images/logo.png" alt="Logo" className="w-11 h-11 object-contain print:w-9 print:h-9" />
                             <div>
@@ -132,38 +212,44 @@ export default function Show({ calibration, supervisorOptions = [] }) {
                                 </div>
                             </div>
                         </div>
-                        <div className="text-xs font-mono space-y-0.5 text-slate-700 print:text-[10px]">
+                        <div className="text-xs font-mono space-y-0.5 text-slate-700 print:text-[10px] text-right">
                             <div>No. Dokumen: <b>{calibration.document_number || '-'}</b></div>
                             <div>Tgl. Terbit: <b>{calibration.issue_date || '-'}</b></div>
                         </div>
                     </div>
 
-                    {/* 1. Identitas Peralatan (UUT) + Foto UUT */}
+                    {/* 1. Identitas Peralatan (UUT) + Foto UUT di sebelah kanan (sama di layar & print) */}
                     <div>
                         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5 print:text-[10px] print:mb-1">
                             1. Identitas Peralatan (Unit Under Test - UUT)
                         </h3>
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200 print:p-2 print:rounded-md">
-                            <div className={`${calibration.uut_photo_url ? 'md:col-span-9' : 'md:col-span-12'} grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1.5 text-xs print:text-[10px]`}>
+                        <div className="grid grid-cols-1 md:grid-cols-12 print:grid-cols-12 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200 print:p-2 print:rounded-md items-center">
+                            <div className="md:col-span-8 print:col-span-8 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs print:text-[10px]">
                                 <div><span className="text-slate-500">Tag Number:</span> <b className="font-mono">{calibration.tag_number}</b></div>
                                 <div><span className="text-slate-500">Lokasi / Area:</span> <b>{calibration.location || '-'}</b></div>
-                                <div><span className="text-slate-500">Tanggal Kalibrasi:</span> <b className="font-mono">{calibration.calibration_date || '-'}</b></div>
                                 <div><span className="text-slate-500">Pabrikan / Merk:</span> <b>{calibration.manufacturer || '-'}</b></div>
                                 <div><span className="text-slate-500">Model / Tipe:</span> <b>{calibration.model_type || '-'}</b></div>
-                                <div><span className="text-slate-500">Toleransi:</span> <b className="font-mono">± {calibration.tolerance_percent}%</b></div>
                                 <div><span className="text-slate-500">Rentang Ukur:</span> <b className="font-mono">{calibration.lrv} - {calibration.urv} {calibration.range_unit}</b></div>
                                 <div><span className="text-slate-500">Sinyal Output:</span> <b className="font-mono">{calibration.output_signal}</b></div>
+                                <div><span className="text-slate-500">Tanggal Kalibrasi:</span> <b className="font-mono">{calibration.calibration_date || '-'}</b></div>
+                                <div><span className="text-slate-500">Toleransi:</span> <b className="font-mono">± {calibration.tolerance_percent}%</b></div>
                             </div>
 
-                            {calibration.uut_photo_url && (
-                                <div className="md:col-span-3 flex items-center justify-center">
-                                    <img
-                                        src={calibration.uut_photo_url}
-                                        alt="Foto UUT"
-                                        className="max-h-24 w-auto rounded-lg border border-slate-300 object-contain bg-white p-0.5 print:max-h-16"
-                                    />
-                                </div>
-                            )}
+                            <div className="md:col-span-4 print:col-span-4 flex flex-col items-center justify-center border-t md:border-t-0 md:border-l print:border-t-0 print:border-l border-slate-200 pt-2 md:pt-0 md:pl-3 print:pt-0 print:pl-2">
+                                {calibration.uut_photo_url ? (
+                                    <a href={calibration.uut_photo_url} target="_blank" rel="noreferrer" className="block">
+                                        <img
+                                            src={calibration.uut_photo_url}
+                                            alt="Foto UUT"
+                                            className="max-h-28 w-auto rounded-lg border border-slate-300 object-contain bg-white p-0.5 print:max-h-20"
+                                        />
+                                    </a>
+                                ) : (
+                                    <span className="text-[10px] text-slate-400 italic py-4">
+                                        Tidak ada foto UUT
+                                    </span>
+                                )}
+                            </div>
                         </div>
                     </div>
 
@@ -264,14 +350,14 @@ export default function Show({ calibration, supervisorOptions = [] }) {
                         <div className="font-bold uppercase tracking-wider text-slate-700">
                             4. Kesimpulan &amp; Catatan Kalibrasi
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-1">
                             <div><span className="text-slate-500">Status Kelayakan:</span> <b>{calibration.suitability_status || '-'}</b></div>
                             <div><span className="text-slate-500">Adjustment:</span> <b>{calibration.adjustment_notes || '-'}</b></div>
                         </div>
                         <div><span className="text-slate-500">Catatan &amp; Rekomendasi:</span> <b>{calibration.recommendation_notes || '-'}</b></div>
                     </div>
 
-                    {/* 5. Pengesahan dan Otorisasi */}
+                    {/* 5. Pengesahan dan Otorisasi (QR Code + Logo Petrokimia) */}
                     <div className="space-y-2 pt-1">
                         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 print:text-[10px]">
                             5. Pengesahan dan Otorisasi (Verification &amp; Approval)
@@ -283,16 +369,8 @@ export default function Show({ calibration, supervisorOptions = [] }) {
                                 <div className="font-bold text-slate-700 uppercase text-[11px] text-center border-b border-slate-200 pb-1.5 print:text-[9px]">
                                     Dikalibrasi Oleh (Calibrator / Technician)
                                 </div>
-                                <div className="h-24 flex items-center justify-center my-2 bg-white rounded-lg border border-slate-200/80 print:h-16">
-                                    {calibration.calibrator_signature ? (
-                                        <img
-                                            src={calibration.calibrator_signature}
-                                            alt="TTD Calibrator"
-                                            className="max-h-full max-w-full object-contain p-1"
-                                        />
-                                    ) : (
-                                        <span className="text-[10px] text-slate-400 italic">Belum ditandatangani</span>
-                                    )}
+                                <div className="min-h-[104px] flex items-center justify-center my-2 print:my-1 print:min-h-[90px]">
+                                    {renderSignatureDisplay(calibration.calibrator_signature, 'TTD Calibrator')}
                                 </div>
                                 <div className="space-y-0.5 border-t border-slate-200 pt-1.5">
                                     <div><span className="text-slate-500">Nama:</span> <b>{calibration.calibrator_name || '-'}</b></div>
@@ -309,16 +387,8 @@ export default function Show({ calibration, supervisorOptions = [] }) {
 
                                 {calibration.approval_status === 'approved' ? (
                                     <>
-                                        <div className="h-24 flex items-center justify-center my-2 bg-white rounded-lg border border-slate-200/80 print:h-16">
-                                            {calibration.approver_signature ? (
-                                                <img
-                                                    src={calibration.approver_signature}
-                                                    alt="TTD Supervisor"
-                                                    className="max-h-full max-w-full object-contain p-1"
-                                                />
-                                            ) : (
-                                                <span className="text-[10px] text-emerald-600 font-semibold">Disetujui Digital</span>
-                                            )}
+                                        <div className="min-h-[104px] flex items-center justify-center my-2 print:my-1 print:min-h-[90px]">
+                                            {renderSignatureDisplay(calibration.approver_signature, 'TTD Supervisor')}
                                         </div>
                                         <div className="space-y-0.5 border-t border-slate-200 pt-1.5">
                                             <div><span className="text-slate-500">Nama:</span> <b>{calibration.approver_name || '-'}</b></div>
@@ -332,7 +402,7 @@ export default function Show({ calibration, supervisorOptions = [] }) {
                                         <div>Alasan: {calibration.rejection_reason}</div>
                                     </div>
                                 ) : canManage ? (
-                                    <div className="space-y-2.5 mt-2 print:hidden">
+                                    <div className="space-y-2.5 mt-2 no-print print:hidden">
                                         <div>
                                             <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                                                 Nama Supervisor / Engineer
@@ -346,7 +416,11 @@ export default function Show({ calibration, supervisorOptions = [] }) {
                                                 }
                                                 onChange={(opt) => {
                                                     if (!opt) {
-                                                        setData('approver_name', '');
+                                                        setData((prev) => ({
+                                                            ...prev,
+                                                            approver_name: '',
+                                                            approver_signature: '',
+                                                        }));
                                                         return;
                                                     }
                                                     const found = supervisorList.find((s) => s.label === opt.label);
@@ -354,6 +428,7 @@ export default function Show({ calibration, supervisorOptions = [] }) {
                                                         ...prev,
                                                         approver_name: opt.label,
                                                         approver_position: found?.position || prev.approver_position,
+                                                        approver_signature: found?.signature_url || '',
                                                     }));
                                                 }}
                                                 onCreateOption={(newOpt) => {
@@ -361,9 +436,14 @@ export default function Show({ calibration, supervisorOptions = [] }) {
                                                         value: newOpt.label,
                                                         label: newOpt.label,
                                                         position: data.approver_position || '',
+                                                        signature_url: '',
                                                     };
                                                     setSupervisorList((prev) => [...prev, entry]);
-                                                    setData('approver_name', newOpt.label);
+                                                    setData((prev) => ({
+                                                        ...prev,
+                                                        approver_name: newOpt.label,
+                                                        approver_signature: '',
+                                                    }));
                                                     persistSupervisor(newOpt.label, data.approver_position);
                                                 }}
                                                 placeholder="Pilih atau tambah supervisor..."
@@ -386,11 +466,42 @@ export default function Show({ calibration, supervisorOptions = [] }) {
                                             />
                                         </div>
 
-                                        <SignaturePad
-                                            label="Tanda Tangan Digital Supervisor"
-                                            value={data.approver_signature}
-                                            onChange={(sig) => setData('approver_signature', sig)}
-                                        />
+                                        {/* Upload TTD Supervisor -> Auto QR */}
+                                        <div className="space-y-1.5">
+                                            <div className="flex items-center justify-between">
+                                                <label className="text-[11px] font-semibold text-slate-700">
+                                                    Upload Gambar TTD (Milik {data.approver_name || 'Supervisor'})
+                                                </label>
+                                                {uploadingSig && (
+                                                    <span className="text-[10px] text-primary">Mengunggah...</span>
+                                                )}
+                                            </div>
+                                            <input
+                                                type="file"
+                                                accept="image/*"
+                                                onChange={(e) => handleUploadSupervisorSignature(e.target.files?.[0])}
+                                                className="file-input file-input-bordered file-input-xs w-full bg-white"
+                                            />
+                                            {sigUploadError && (
+                                                <span className="text-error text-[11px] block">{sigUploadError}</span>
+                                            )}
+                                            {data.approver_signature && (
+                                                <div className="flex items-center gap-2.5 p-2 rounded-lg bg-white border border-slate-200">
+                                                    <QrCodeWithLogo url={data.approver_signature} size={72} />
+                                                    <div className="text-[10px] text-slate-600 space-y-0.5">
+                                                        <div className="font-bold text-emerald-700">QR TTD Siap</div>
+                                                        <a
+                                                            href={data.approver_signature}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="text-primary hover:underline"
+                                                        >
+                                                            Lihat Gambar TTD ↗
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
 
                                         {!showRejectBox ? (
                                             <div className="flex items-center gap-2 pt-1">
